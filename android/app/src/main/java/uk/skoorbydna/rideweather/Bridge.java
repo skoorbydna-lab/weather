@@ -16,6 +16,22 @@ public class Bridge {
         this.ctx = ctx; this.onGps = onGps; this.onAlertsOn = onAlertsOn; this.reply = reply;
     }
 
+    /** Radar nowcast for the page. Returns the cached one now (or ""), and fetches a fresh one if it's old; the fresh one arrives via window.onRadar(json). */
+    @JavascriptInterface
+    public String radar(double lat, double lon) {
+        JSONObject c = Nowcast.cached(ctx, 25 * 60_000L);
+        boolean near = c != null && Math.abs(c.optDouble("lat") - lat) < 0.03 && Math.abs(c.optDouble("lon") - lon) < 0.05;
+        if (!near || System.currentTimeMillis() - c.optLong("made") > 6 * 60_000L) {
+            new Thread(() -> {
+                JSONObject f = Nowcast.get(ctx, lat, lon, 6 * 60_000L);
+                if (f != null && radarReply != null) radarReply.accept(f.toString());
+            }).start();
+        }
+        return near ? c.toString() : "";
+    }
+
+    java.util.function.Consumer<String> radarReply;
+
     /** Notification settings from the page (same fields as the alert server, plus appMode). */
     @JavascriptInterface
     public void setAlerts(String json) {

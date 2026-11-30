@@ -51,6 +51,7 @@ public class Weather {
                 + (SLOTS + 2) + "&models=" + String.join(",", RAIN_MODELS));
         p.edit().putString("cNow", now).putString("cRain", rain).putString("cName", name)
                 .putLong("fetchedAt", System.currentTimeMillis()).apply();
+        Nowcast.get(c, lat, lon, 8 * 60_000L);        // radar for the first hour (cached a few minutes)
     }
 
     /** Where to forecast for: the app's place, or where you are now when it's set to My location. */
@@ -151,6 +152,7 @@ public class Weather {
         double[] rain = new double[SLOTS];   // agreed mm per 15 min, NaN = no data
         String[] times = new String[SLOTS];  // "HH:MM" start of each slot
         long fetchedAt;
+        boolean radar;
     }
 
     /** Build the widget data from what was saved; null if nothing has been fetched yet. */
@@ -186,6 +188,8 @@ public class Weather {
                 JSONObject m = r.getJSONObject("minutely_15");
                 JSONArray time = m.getJSONArray("time");
                 long t0 = System.currentTimeMillis();
+                JSONObject nc = Nowcast.cached(c, 25 * 60_000L);
+                d.radar = nc != null;
                 int k = 0;
                 for (int i = 0; i < time.length() && k < SLOTS; i++) {
                     String t = time.getString(i);
@@ -201,7 +205,7 @@ public class Weather {
                         JSONArray a = m.optJSONArray("precipitation");
                         if (a != null && !a.isNull(i)) vals.add(a.optDouble(i));
                     }
-                    d.rain[k] = agree(vals);
+                    d.rain[k] = Nowcast.blend15(nc, ms - 15 * 60_000L, agree(vals));   // radar leads in the first hour
                     d.times[k] = LocalDateTime.parse(t).minusMinutes(15).toString().substring(11, 16);
                     k++;
                 }

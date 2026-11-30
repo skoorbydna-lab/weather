@@ -206,20 +206,50 @@ public class Alerts {
         int need = Math.min(s.agree, votes);
         SharedPreferences p = Weather.prefs(c);
 
-        if (yes < need) {
+        // ---- radar nowcast: it has the final say for the next 30 minutes
+        JSONObject nc = Nowcast.get(c, ll[0], ll[1], 8 * 60_000L);
+        double wetRate = s.thresh * 4;                       // threshold per 15 min → mm/h
+        int radarFirst = -1;
+        double radarMm = 0;
+        if (nc != null) {
+            JSONArray rr = nc.optJSONArray("rates");
+            for (int j = 0; rr != null && j < rr.length(); j++) {
+                double v = rr.optDouble(j, -1);
+                if (v < 0) continue;
+                radarMm += v * 5 / 60.0;
+                if (j < 6 && v >= wetRate && radarFirst < 0) radarFirst = j;
+            }
+        }
+        boolean modelWet = yes >= need;
+        long modelStart = Long.MAX_VALUE;
+        if (modelWet) { java.util.Collections.sort(firsts); modelStart = ms[firsts.get((firsts.size() - 1) / 2)]; }
+        boolean wetSoon;
+        if (nc == null) wetSoon = modelWet;
+        else wetSoon = radarFirst >= 0 || (modelWet && modelStart >= now + 30 * 60_000L);
+        String radarNote = nc == null ? "" : radarFirst >= 0 ? ", radar rain" : ", radar dry";
+
+        if (!wetSoon) {
             if (p.getBoolean("raining", false)) p.edit().putBoolean("raining", false).apply();
-            if (force) notify(c, CH_RAIN, 1, "Dry for the next hour", "No rain expected in the next hour (" + sum + ").");
-            return "dry (" + sum + ")";
+            if (force) notify(c, CH_RAIN, 1, "Dry for the next hour", "No rain expected in the next hour (" + sum + radarNote + ").");
+            return "dry (" + sum + radarNote + ")";
         }
         if (!force && (p.getBoolean("raining", false) || now - p.getLong("lastAlert", 0) < 45 * 60_000L)) {
             String st = stoppingSoon(c, s, p, m, time, ms, now);
             return st != null ? st : "already alerted";
         }
 
-        java.util.Collections.sort(firsts);
-        int f = firsts.get((firsts.size() - 1) / 2);         // middle start time of the agreeing models
-        String when = ms[f] <= now ? "now" : "from about " + LocalDateTime.parse(time.getString(f)).minusMinutes(15).toString().substring(11, 16);
-        String body = String.format(Locale.UK, "Rain %s – about %.1f mm in the next hour (%d of %d models agree).", when, total / yes, yes, votes);
+        String when, body;
+        if (radarFirst >= 0) {
+            long at = now + radarFirst * 300_000L;
+            when = radarFirst == 0 ? "now" : "from about " + new java.text.SimpleDateFormat("HH:mm", Locale.UK).format(new java.util.Date(at));
+            body = String.format(Locale.UK, "Rain %s – about %.1f mm in the next hour (radar shows it coming%s).", when, radarMm,
+                    yes >= need ? ", " + yes + " of " + votes + " models agree" : "");
+        } else {
+            java.util.Collections.sort(firsts);
+            int f = firsts.get((firsts.size() - 1) / 2);         // middle start time of the agreeing models
+            when = ms[f] <= now ? "now" : "from about " + LocalDateTime.parse(time.getString(f)).minusMinutes(15).toString().substring(11, 16);
+            body = String.format(Locale.UK, "Rain %s – about %.1f mm in the next hour (%d of %d models agree).", when, total / Math.max(1, yes), yes, votes);
+        }
         p.edit().putBoolean("raining", true).putBoolean("stopSent", false).putLong("lastAlert", now).apply();
         notify(c, CH_RAIN, 1, "🌧 Rain coming", body);
         return "rain alert sent";
@@ -228,6 +258,24 @@ public class Alerts {
     /** While it's raining: one "rain stopping soon" alert when the models agree it'll be dry within the hour for at least 30 min. */
     static String stoppingSoon(Context c, Settings s, SharedPreferences p, JSONObject m, JSONArray time, long[] ms, long now) throws Exception {
         if (!s.stop || !p.getBoolean("raining", false) || p.getBoolean("stopSent", false)) return null;
+        JSONObject nc = Nowcast.cached(c, 10 * 60_000L);
+        if (nc != null) {
+            JSONArray rr = nc.optJSONArray("rates");
+            double wet = s.thresh * 4;
+            if (rr != null && rr.length() >= 6 && rr.optDouble(0, -1) >= wet) {
+                for (int k = 1; k + 2 < rr.length() && k <= 9; k++) {
+                    boolean dry = true;
+                    for (int q = k; q < k + 3; q++) { double v = rr.optDouble(q, -1); if (v < 0 || v >= wet) dry = false; }
+                    if (dry) {
+                        String at = new java.text.SimpleDateFormat("HH:mm", Locale.UK).format(new java.util.Date(nc.optLong("made") + k * 300_000L));
+                        p.edit().putBoolean("stopSent", true).apply();
+                        notify(c, CH_RAIN, 4, "🌤 Rain stopping soon", "Radar shows it clearing from about " + at + " (in about " + (k * 5) + " min).");
+                        return "stopping-soon alert sent (radar)";
+                    }
+                }
+            }
+            return null;     // radar has the picture: don't second-guess it with the models
+        }
         List<Integer> ahead = new ArrayList<>();
         for (int i = 0; i < ms.length; i++) if (ms[i] + 15 * 60_000L > now) ahead.add(i);
         if (ahead.size() < 3) return null;

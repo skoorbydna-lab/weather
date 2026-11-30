@@ -247,6 +247,7 @@ header .cdate{color:#cfe0ff;font-size:.78rem}
 header .ctime{font-size:1.65rem;line-height:1.05;letter-spacing:-.01em}
 header .csun{color:#cfe0ff;font-size:.72rem;margin-top:2px}
 header .search{grid-column:1/-1}
+.rctag{display:inline-block;margin-left:.4em;padding:1px 6px;border-radius:8px;background:rgba(96,165,250,.18);color:#bfdbfe;font-size:.72rem;font-weight:600;white-space:nowrap}
 .nowhilo{margin-top:4px;font-size:1rem;font-weight:700}
 .nowhilo .hi{color:#fca5a5}
 .nowhilo .lo{color:#93c5fd;margin-left:.5em}
@@ -658,7 +659,7 @@ function tellAndroid(){
     gps:S.loc.name==='My location', srv:(S.srv && S.srv.url) ? S.srv.url.replace(/\/+$/,'') : '', key:(S.srv && S.srv.key) || ''})); }catch(e){}
 }
 
-function renderAll(){ renderClock(); renderNow(); renderRaincast(); renderDays(); renderRain(); renderHourly(); renderWindow(); renderCompare(); }
+function renderAll(){ renderClock(); renderNow(); renderRaincast(); renderDays(); renderRain(); renderHourly(); renderWindow(); renderCompare(); loadNowcast(); }
 
 function renderNow(){
   const c = S.main.current;
@@ -912,9 +913,32 @@ function raincastBars(){
     subs.forEach((b,k) => { b.rate = s.rate<=0 ? 0 : mean>0 ? raw[k]*s.rate/mean : s.rate; });   // keep each 15-min total exact
     bars.push(...subs);
   });
+  // radar nowcast (Android app): leads in the first hour, fading into the models by 60 minutes
+  const rad = radarNow();
+  if(rad) bars.forEach(b => {
+    const mid = (b.start+b.end)/2, j = Math.floor((mid - rad.made)/F), w = Math.max(0, 1 - (mid-now)/3600000);
+    const r = j >= 0 && j < rad.rates.length ? rad.rates[j] : -1;
+    if(r >= 0 && w > 0 && mid >= now - F){ b.rate = w*r + (1-w)*b.rate; b.radar = true; }
+  });
   const from = Math.floor(now/F)*F;
   return bars.filter(b => b.end > from && b.start < from + 4*3600000);
 }
+// ---------- radar nowcast from the Android app ----------
+function radarNow(){
+  const r = S.radar;
+  if(!r || !r.ok || !Array.isArray(r.rates) || Date.now() - r.made > 25*60000) return null;
+  if(Math.abs(r.lat - S.loc.lat) > 0.03 || Math.abs(r.lon - S.loc.lon) > 0.05) return null;
+  return r;
+}
+function loadNowcast(){
+  try{
+    if(!window.RideWeatherAndroid || !RideWeatherAndroid.radar) return;
+    const s = RideWeatherAndroid.radar(S.loc.lat, S.loc.lon);
+    if(s){ const j = JSON.parse(s); if(!S.radar || j.made !== S.radar.made){ S.radar = j; if(S.main) renderRaincast(); } }
+  }catch(e){}
+}
+window.onRadar = j => { S.radar = j; if(S.main) renderRaincast(); };
+setInterval(loadNowcast, 5*60000);
 function renderRaincast(){
   const bars = raincastBars(), chart = $('rcChart'), axis = $('rcAxis'), box = $('rcScroll');
   const H = 66, T = 7, B = 16, ph = H-T-B, y = v => H-B-Math.min(v,RC_MAX)/RC_MAX*ph;
@@ -947,12 +971,13 @@ function renderRaincast(){
   chart.innerHTML = g;
   // headline
   const wet = bars.filter(b => b.rate >= 0.1), head = $('rcHead');
-  if(!wet.length) head.innerHTML = '<span style="color:var(--good)">Dry for the next 4 hours</span>';
+  const rad = radarNow(), radTag = rad ? ` <span class="rctag" title="First hour uses live radar">📡 radar${rad.moving && rad.speedKmh ? ' · ' + rad.speedKmh + ' km/h ' + dirName(rad.toward) : ''}</span>` : '';
+  if(!wet.length) head.innerHTML = '<span style="color:var(--good)">Dry for the next 4 hours</span>' + radTag;
   else {
     const first = wet[0], peak = wet.reduce((p,q)=>q.rate>p.rate?q:p), last = wet[wet.length-1];
     const start = first.start <= Date.now() ? 'Raining now' : `Rain from ${fmt(first.start)}`;
     const dryAfter = last.end < bars[bars.length-1].end ? `, dry by ${fmt(last.end)}` : '';
-    head.innerHTML = `<span style="color:${rgb(ramp(RC_STOPS, peak.rate))}">${start}${dryAfter} · peak ${peak.rate.toFixed(1)} mm/h</span>`;
+    head.innerHTML = `<span style="color:${rgb(ramp(RC_STOPS, peak.rate))}">${start}${dryAfter} · peak ${peak.rate.toFixed(1)} mm/h</span>` + radTag;
   }
 }
 window.addEventListener('resize', () => { if(S.main) renderRaincast(); });

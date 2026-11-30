@@ -45,12 +45,13 @@ public class MainActivity extends Activity {
         s.setTextZoom(100);   // ignore the phone's font size – the app's own S/M/L/XL setting decides
         s.setUserAgentString(s.getUserAgentString() + " RideWeatherApp");
 
-        web.addJavascriptInterface(new Bridge(getApplicationContext(),
+        Bridge bridge = new Bridge(getApplicationContext(),
                 () -> runOnUiThread(this::askBackground),
                 () -> runOnUiThread(this::askNotifications),
                 msg -> runOnUiThread(() -> web.evaluateJavascript(
-                        "window.appAlertResult&&appAlertResult(" + org.json.JSONObject.quote(msg) + ")", null))),
-                "RideWeatherAndroid");
+                        "window.appAlertResult&&appAlertResult(" + org.json.JSONObject.quote(msg) + ")", null)));
+        bridge.radarReply = json -> runOnUiThread(() -> web.evaluateJavascript("window.onRadar&&onRadar(" + json + ")", null));
+        web.addJavascriptInterface(bridge, "RideWeatherAndroid");
         Alerts.channels(this);
         Alerts.schedule(this);
 

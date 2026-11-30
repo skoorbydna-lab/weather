@@ -120,6 +120,7 @@ public class WData {
                 + (SLOTS + 2) + "&models=" + String.join(",", RAIN_MODELS));
         p.edit().putFloat("lat", (float) lat).putFloat("lon", (float) lon).putString("name", name)
                 .putString("cMain", main).putString("cRain", rain).putLong("fetchedAt", System.currentTimeMillis()).apply();
+        Nowcast.get(c, lat, lon, 8 * 60_000L);        // radar for the first hour
     }
 
     static String get(String url) throws Exception {
@@ -151,6 +152,8 @@ public class WData {
     double[] rain = new double[SLOTS];
     String[] times = new String[SLOTS];
     long[] starts = new long[SLOTS];      // slot start, epoch ms
+    JSONObject nowcast;                   // radar, if available
+    double[] modelRain = new double[SLOTS];   // models only (2 of 3), before radar
     List<Hour> hours = new ArrayList<>();
     List<Day> days = new ArrayList<>();
 
@@ -209,11 +212,13 @@ public class WData {
                 }
             }
 
-            for (int i = 0; i < SLOTS; i++) { d.rain[i] = Double.NaN; d.times[i] = ""; }
+            for (int i = 0; i < SLOTS; i++) { d.rain[i] = Double.NaN; d.modelRain[i] = Double.NaN; d.times[i] = ""; }
             if (sRain != null) {
                 JSONObject r = new JSONObject(sRain);
                 long off = r.optLong("utc_offset_seconds", 0) * 1000;
                 JSONObject mm = r.getJSONObject("minutely_15");
+                JSONObject nc = Nowcast.cached(c, 25 * 60_000L);
+                d.nowcast = nc;
                 JSONArray time = mm.getJSONArray("time");
                 long now = System.currentTimeMillis();
                 int k = 0;
@@ -227,7 +232,8 @@ public class WData {
                         JSONArray a = mm.optJSONArray("precipitation_" + mod);
                         if (a != null && !a.isNull(i)) vals.add(a.optDouble(i));
                     }
-                    d.rain[k] = agree(vals);
+                    d.modelRain[k] = agree(vals);
+                    d.rain[k] = Nowcast.blend15(nc, ms - 15 * 60_000L, d.modelRain[k]);   // radar leads in the first hour
                     d.starts[k] = ms - 15 * 60_000L;
                     d.times[k] = LocalDateTime.parse(ts).minusMinutes(15).toString().substring(11, 16);
                     k++;
@@ -405,9 +411,18 @@ public class WData {
 
     /** Agreed rain rate (mm/h) at a moment, from the 15-minute slots. */
     double rateAt(long t) {
+        double model = modelRateAt(t), radar = Nowcast.rateAt(nowcast, t);
+        if (Double.isNaN(radar)) return model;
+        double w = RadarCore.radarWeight((t - System.currentTimeMillis()) / 60000.0);
+        if (Double.isNaN(model)) return radar;
+        return w * radar + (1 - w) * model;
+    }
+
+    /** Rate from the (already blended) 15-minute slots. */
+    double modelRateAt(long t) {
         for (int k = 0; k < SLOTS; k++) {
             if (starts[k] == 0) continue;
-            if (t >= starts[k] && t < starts[k] + 15 * 60_000L) return Double.isNaN(rain[k]) ? Double.NaN : rain[k] * 4;
+            if (t >= starts[k] && t < starts[k] + 15 * 60_000L) return Double.isNaN(modelRain[k]) ? Double.NaN : modelRain[k] * 4;
         }
         return Double.NaN;
     }
