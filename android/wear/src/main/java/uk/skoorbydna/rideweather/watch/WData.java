@@ -465,6 +465,37 @@ public class WData {
         return new String[]{times[first], "Rain"};
     }
 
+    // ---------- temperature colours (same as the phone app's "Temperature colour" background) ----------
+    static final double[][] TEMP_STOPS = {{-10, 124, 58, 237}, {-5, 99, 102, 241}, {0, 59, 130, 246}, {5, 6, 182, 212},
+            {10, 34, 197, 94}, {15, 234, 179, 8}, {20, 249, 115, 22}, {25, 239, 68, 68}, {32, 190, 18, 60}};
+
+    static double[] tempRgb(double t) {
+        if (Double.isNaN(t)) t = 10;
+        double[] a = TEMP_STOPS[0];
+        if (t <= a[0]) return new double[]{a[1], a[2], a[3]};
+        for (int i = 1; i < TEMP_STOPS.length; i++) {
+            double[] b = TEMP_STOPS[i];
+            if (t <= b[0]) {
+                double f = (t - a[0]) / (b[0] - a[0]);
+                return new double[]{a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f};
+            }
+            a = b;
+        }
+        return new double[]{a[1], a[2], a[3]};
+    }
+
+    /** Mix the temperature colour into a dark base by k (0–1), like the phone background. */
+    static int tempMix(double t, int[] base, double k) {
+        double[] c = tempRgb(t);
+        int r = (int) Math.round(c[0] * k + base[0] * (1 - k)), g = (int) Math.round(c[1] * k + base[1] * (1 - k)), b = (int) Math.round(c[2] * k + base[2] * (1 - k));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    /** Top and bottom colours of the background gradient. */
+    static int[] tempGradient(double t) {
+        return new int[]{tempMix(t, new int[]{6, 12, 28}, 0.28), tempMix(t, new int[]{10, 20, 45}, 0.5)};
+    }
+
     static byte[] png(Bitmap b) {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         b.compress(Bitmap.CompressFormat.PNG, 100, o);

@@ -136,7 +136,11 @@ public class RainTileService extends TileService {
                 .setHeight(DimensionBuilders.expand())
                 .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
                 .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-                .setModifiers(new ModifiersBuilders.Modifiers.Builder().setClickable(open).build());
+                .setModifiers(new ModifiersBuilders.Modifiers.Builder().setClickable(open)
+                        .setBackground(new ModifiersBuilders.Background.Builder()
+                                .setColor(ColorBuilders.argb(d == null ? 0xFF000000 : WData.tempMix(d.temp, new int[]{8, 16, 36}, 0.4)))
+                                .build())
+                        .build());
         if (d != null) box.addContent(new LayoutElementBuilders.Image.Builder().setResourceId("ring")
                 .setWidth(DimensionBuilders.expand()).setHeight(DimensionBuilders.expand())
                 .setContentScaleMode(LayoutElementBuilders.CONTENT_SCALE_MODE_FIT).build());

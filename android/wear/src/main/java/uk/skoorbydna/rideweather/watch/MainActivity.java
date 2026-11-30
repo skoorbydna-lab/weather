@@ -160,6 +160,11 @@ public class MainActivity extends Activity {
 
     private void render(WData d) {
         current = d;
+        if (d != null) {
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, WData.tempGradient(d.temp));
+            scroll.setBackground(bg);
+        }
         if (ring != null) ring.invalidate();
         col.removeAllViews();
 
