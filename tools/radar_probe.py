@@ -6,7 +6,10 @@ def get(u):
     return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=20).read()
 maps = json.loads(get("https://api.rainviewer.com/public/weather-maps.json"))
 host, past = maps["host"], maps["radar"]["past"]
-out = [f"host {host}", f"frames {len(past)} latest {past[-1]['time']} path {past[-1]['path']}", f"keys {list(maps['radar'].keys())}"]
+nc = maps["radar"].get("nowcast") or []
+out = [f"nowcast frames {len(nc)}: " + ", ".join(str(f.get('time')) + ' ' + f.get('path','') for f in nc[:6]),
+       f"past times: " + ", ".join(str(f['time']) for f in past),
+       f"host {host}", f"frames {len(past)} latest {past[-1]['time']} path {past[-1]['path']}", f"keys {list(maps['radar'].keys())}"]
 lat, lon, z = 53.08, -1.58, 7
 gx = (lon + 180) / 360 * (1 << z) * 256
 r = math.radians(lat); gy = (1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2 * (1 << z) * 256

@@ -9,18 +9,18 @@ import java.util.Map;
  * between two frames, and projects it forward over your location.
  */
 public class RadarCore {
-    // Rain Viewer "Universal Blue" (scheme 2) colour tables, RRGGBBAA, from dBZ -10 upwards.
-    // Their CSV lists two sets without labels; both are decoded, whichever the tiles use.
-    static final String[] SET_A = {
-            "353535ff", "414141ff", "4e4e4eff", "5b5b5bff", "686868ff", "757575ff", "5d6f5dff", "466a46ff", "2e642eff", "175f17ff",
-            "005a00ff", "006100ff", "006800ff", "006f00ff", "007600ff", "007e00ff", "017e2bff", "037e57ff", "047e83ff", "067eafff",
-            "087fdbff", "0c73ddff", "1068e0ff", "145de2ff", "1852e5ff", "1c47e8ff", "2c3be1ff", "3c2fdaff", "4d24d3ff", "5d18ccff",
-            "6e0dc6ff", "800db9ff", "920dacff", "a40e9fff", "b60e92ff", "c80f86ff", "c62086ff", "c43186ff", "c34286ff", "c15386ff",
-            "c06487ff", "c36b77ff", "c77268ff", "ca7959ff", "ce804aff", "d2883bff", "da9439ff", "e2a037ff", "eaac35ff", "f2b833ff",
-            "fac431ff", "facf27ff", "fbda1eff", "fce514ff", "fdf00bff", "fefb02ff", "fee713ff", "fed424ff", "fec035ff", "fead46ff",
-            "fe9a58ff", "fe8e47ff", "fe8236ff", "fe7626ff", "fe6a15ff", "fe5f05ff", "fd5609ff", "fd4d0eff", "fd4512ff", "fd3c17ff",
-            "fd341cff", "f04f3cff", "e36b5cff", "d7867dff", "caa29dff", "bebebeff"};
-    static final String[] SET_B = {
+    // Rain Viewer "Universal Blue" (scheme 2) colour tables, RRGGBBAA, from dBZ -10 upwards:
+    // SET_A for rain, SET_B for snow (from rainviewer_api_colors_table.csv).
+    static final String[] SET_A = {   // Universal Blue, rain, dBZ -10 … 65 (checked against real tiles)
+            "63615914", "66635a19", "69665c1e", "6c685d24", "6f6b5f29", "726e612e", "75706234", "78736439", "7c75653e", "7f786744",
+            "827b6949", "857d6a4e", "88806c54", "8b826d59", "8e856f5e", "92887164", "9e93756e", "aa9e7978", "b6a97e82", "c2b4828c",
+            "cec08796", "d2c48ba0", "d6c88faa", "dacc93b4", "ded097be", "88ddeeff", "6cd1ebff", "51c5e8ff", "36bae5ff", "1baee2ff",
+            "00a3e0ff", "009ad5ff", "0091caff", "0088bfff", "007fb4ff", "0077aaff", "0070a3ff", "00699cff", "006295ff", "005b8eff",
+            "005588ff", "005180ff", "004e78ff", "004a70ff", "004768ff", "ffee00ff", "ffe000ff", "ffd200ff", "ffc500ff", "ffb700ff",
+            "ffaa00ff", "ff9f00ff", "ff9500ff", "ff8b00ff", "ff8100ff", "ff4400ff", "f23600ff", "e62800ff", "d91b00ff", "cd0d00ff",
+            "c10000ff", "a80000ff", "8f0000ff", "760000ff", "5d0000ff", "ffaaffff", "ff9fffff", "ff95ffff", "ff8bffff", "ff81ffff",
+            "ff77ffff", "ff6cffff", "ff62ffff", "ff58ffff", "ff4effff", "ffffffff"};
+    static final String[] SET_B = {   // Universal Blue, snow
             "cfffff00", "ceffff0c", "cdffff19", "ccffff26", "cbffff33", "cbffff3f", "caffff4c", "c9ffff59", "c8ffff66", "c7ffff72",
             "c7ffff7f", "c6ffff8c", "c5ffff99", "c4ffffa5", "c3ffffb2", "c3ffffbf", "c2ffffcc", "c1ffffd8", "c0ffffe5", "bffffff2",
             "bfffffff", "b8f8ffff", "b2f2ffff", "abebffff", "a5e5ffff", "9fdfffff", "98d8ffff", "92d2ffff", "8bcbffff", "85c5ffff",
