@@ -225,7 +225,7 @@ public class Alerts {
         if (modelWet) { java.util.Collections.sort(firsts); modelStart = ms[firsts.get((firsts.size() - 1) / 2)]; }
         boolean wetSoon;
         if (nc == null) wetSoon = modelWet;
-        else wetSoon = radarFirst >= 0 || (modelWet && modelStart >= now + 30 * 60_000L);
+        else wetSoon = radarFirst >= 0 || modelWet;        // radar can bring an alert forward, never cancel one
         String radarNote = nc == null ? "" : radarFirst >= 0 ? ", radar rain" : ", radar dry";
 
         if (!wetSoon) {

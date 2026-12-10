@@ -64,23 +64,49 @@ public class Nowcast {
         JSONObject maps = new JSONObject(WData.get("https://api.rainviewer.com/public/weather-maps.json"));
         String host = maps.getString("host");
         JSONArray past = maps.getJSONObject("radar").getJSONArray("past");
-        if (past.length() < 2) return out;
-        JSONObject f1 = past.getJSONObject(past.length() - 1);
-        long t1 = f1.getLong("time") * 1000;
-        // older frame: the one closest to 20 minutes before the latest
-        JSONObject f0 = past.getJSONObject(past.length() - 2);
-        long best = Long.MAX_VALUE;
-        for (int i = 0; i < past.length() - 1; i++) {
-            JSONObject f = past.getJSONObject(i);
-            long d = Math.abs((t1 - f.getLong("time") * 1000) - 20 * 60_000L);
-            if (d < best) { best = d; f0 = f; }
-        }
-        long t0 = f0.getLong("time") * 1000;
+        if (past.length() < 3) return out;
 
         double gx = RadarCore.tileX(lon, Z), gy = RadarCore.tileY(lat, Z);
         int x0 = (int) Math.floor(gx) - HALF, y0 = (int) Math.floor(gy) - HALF, w = 2 * HALF;
-        float[] g1 = RadarCore.rates(window(host, f1.getString("path"), x0, y0, w));
-        float[] g0 = RadarCore.rates(window(host, f0.getString("path"), x0, y0, w));
+
+        // read the last 4 frames round you (newest last)
+        int n = Math.min(4, past.length());
+        int[][] px = new int[n][];
+        float[][] g = new float[n][];
+        long[] t = new long[n];
+        int[] cnt = new int[n];
+        for (int i = 0; i < n; i++) {
+            JSONObject f = past.getJSONObject(past.length() - n + i);
+            t[i] = f.getLong("time") * 1000;
+            px[i] = window(host, f.getString("path"), x0, y0, w);
+            g[i] = RadarCore.rates(px[i]);
+            cnt[i] = RadarCore.rainCount(g[i]);
+        }
+        // UK radar on Rain Viewer can drop out or repeat. Use the newest frame that isn't a repeat
+        // and hasn't suddenly lost most of its rain compared with the frames before it.
+        int best = -1;
+        String quality = "good";
+        for (int i = n - 1; i >= 1; i--) {
+            if (RadarCore.same(px[i], px[i - 1])) { quality = "repeated"; continue; }
+            int before = 0;
+            for (int k = 0; k < i; k++) before = Math.max(before, cnt[k]);
+            if (before > 1500 && cnt[i] < before * 0.5) { quality = "dropout"; continue; }
+            best = i;
+            break;
+        }
+        if (best < 1 || now - t[best] > 30 * 60_000L) {        // nothing recent we can trust
+            out.put("quality", "unreliable");
+            return out;
+        }
+        // earlier frame for motion: ~20 min before, not a repeat of the chosen one
+        int prev = best - 1;
+        for (int k = best - 1; k >= 0; k--) {
+            if (RadarCore.same(px[k], px[best])) continue;
+            prev = k;
+            if (t[best] - t[k] >= 15 * 60_000L) break;
+        }
+        long t1 = t[best], t0 = t[prev];
+        float[] g1 = g[best], g0 = g[prev];
 
         RadarCore.Motion m = RadarCore.motion(g0, g1, w, w, MAX_SHIFT);
         double mins = Math.max(5, (t1 - t0) / 60000.0);
@@ -92,6 +118,7 @@ public class Nowcast {
         for (double v : r) ra.put(Double.isNaN(v) ? -1 : Math.round(v * 100) / 100.0);
         double kmpp = RadarCore.kmPerPixel(lat, Z);
         out.put("ok", true)
+                .put("quality", quality)
                 .put("frame", t1)
                 .put("rates", ra)                       // mm/h for each 5 min of the next hour, from "made"
                 .put("moving", m.found)
@@ -175,6 +202,7 @@ public class Nowcast {
         }
         double w = RadarCore.radarWeight((start + 450_000L - now) / 60000.0);
         if (Double.isNaN(modelMm)) return w > 0 ? mm : modelMm;
+        if (mm < modelMm) w *= 0.35;          // radar can add rain, but only gently take the models' rain away
         return w * mm + (1 - w) * modelMm;
     }
 }

@@ -30,7 +30,7 @@ public class RadarCore {
             "0f4fffff", "0c4bffff", "0948ffff", "0645ffff", "0242ffff", "003fffff", "003bffff", "0038ffff", "0035ffff", "0032ffff",
             "002fffff", "002bffff", "0028ffff", "0025ffff", "0022ffff", "001fffff"};
 
-    static final double MIN_DBZ = 12;          // below this: no rain worth mentioning (~0.2 mm/h)
+    static final double MIN_DBZ = 7;           // below this: no rain worth mentioning (~0.1 mm/h – light drizzle counts)
 
     private static final Map<Integer, Integer> EXACT = new HashMap<>();   // ARGB → dBZ
     private static final int[] PAL_ARGB;
@@ -183,6 +183,12 @@ public class RadarCore {
     }
 
     static double kmPerPixel(double lat, int z) { return 40075.016 * Math.cos(Math.toRadians(lat)) / (256.0 * (1 << z)); }
+
+    /** Number of grid cells with any rain (for spotting missing or repeated radar frames). */
+    static int rainCount(float[] g) { int n = 0; for (float v : g) if (v > 0) n++; return n; }
+
+    /** True if two frames are pixel-for-pixel the same (radar didn't update). */
+    static boolean same(int[] a, int[] b) { return java.util.Arrays.equals(a, b); }
 
     /** How far towards models the blend should lean at a given lead time: 1 = all radar, 0 = all models. */
     static double radarWeight(double leadMin) { return Math.max(0, Math.min(1, 1 - leadMin / 60.0)); }

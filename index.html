@@ -918,7 +918,7 @@ function raincastBars(){
   if(rad) bars.forEach(b => {
     const mid = (b.start+b.end)/2, j = Math.floor((mid - rad.made)/F), w = Math.max(0, 1 - (mid-now)/3600000);
     const r = j >= 0 && j < rad.rates.length ? rad.rates[j] : -1;
-    if(r >= 0 && w > 0 && mid >= now - F){ b.rate = w*r + (1-w)*b.rate; b.radar = true; }
+    if(r >= 0 && w > 0 && mid >= now - F){ const k = r < b.rate ? w*.35 : w; b.rate = k*r + (1-k)*b.rate; b.radar = true; }
   });
   const from = Math.floor(now/F)*F;
   return bars.filter(b => b.end > from && b.start < from + 4*3600000);

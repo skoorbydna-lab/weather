@@ -415,6 +415,7 @@ public class WData {
         if (Double.isNaN(radar)) return model;
         double w = RadarCore.radarWeight((t - System.currentTimeMillis()) / 60000.0);
         if (Double.isNaN(model)) return radar;
+        if (radar < model) w *= 0.35;          // radar can add rain, but only gently take the models' rain away
         return w * radar + (1 - w) * model;
     }
 
