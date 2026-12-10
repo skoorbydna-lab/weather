@@ -9,7 +9,12 @@ lat, lon, z = 53.016, -1.732, 7   # Ashbourne
 maps = json.loads(get("https://api.rainviewer.com/public/weather-maps.json")); host, past = maps["host"], maps["radar"]["past"]
 gx = (lon + 180) / 360 * (1 << z) * 256; r = math.radians(lat); gy = (1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2 * (1 << z) * 256
 out = []
-for f in past[-3:]:
+tx, ty = int(gx // 256), int(gy // 256)
+for f in past:
+    im = Image.open(io.BytesIO(get(f"{host}{f['path']}/256/{z}/{tx}/{ty}/2/0_0.png"))).convert("RGBA")
+    n = sum(1 for c in im.getdata() if c[3] > 0)
+    out.append(f"{(f['time'] % 86400) // 3600:02d}:{(f['time'] % 3600) // 60:02d} UTC  rainy pixels in the whole tile: {n}")
+for f in past[-1:]:
     tx, ty = int(gx // 256), int(gy // 256); px, py = int(gx % 256), int(gy % 256)
     im = Image.open(io.BytesIO(get(f"{host}{f['path']}/256/{z}/{tx}/{ty}/2/0_0.png"))).convert("RGBA")
     def d(x, y):
