@@ -1800,42 +1800,42 @@ const BASEMAPS = {
   esriLight:      {url:ESRI('Canvas/World_Light_Gray_Base'), cls:'plain', max:16, attr:'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors'},
   sat:            {url:ESRI('World_Imagery'),                cls:'plain', max:18, labels:ESRI('Reference/World_Boundaries_and_Places'), attr:'Tiles © Esri — Esri, Maxar, Earthstar Geographics'},
 };
-// "Green land" map: vector tiles from OpenFreeMap in our own colours. Two layers, so roads and names sit on top of the rain.
-const GL_LIBS = ['https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js'];
-let glReady = null;
-const loadGL = () => glReady || (glReady = GL_LIBS.reduce((p, u) => p.then(() => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => no(new Error('map code did not load')); document.head.appendChild(s); })), Promise.resolve()).catch(e => { glReady = null; throw e; }));
-function rideStyle(top){
-  const src = {omt:{type:'vector', url:'https://tiles.openfreemap.org/planet', tileSize:256}}, L0 = (id, type, layer, o) => ({id, type, source:'omt', 'source-layer':layer, ...o});
-  const name = ['coalesce', ['get','name:en'], ['get','name']], halo = {'text-color':'#fff', 'text-halo-color':'rgba(0,0,0,.9)', 'text-halo-width':1.8, 'text-halo-blur':.3};
-  const road = (id, cls, color, w, minzoom) => L0(id, 'line', 'transportation', {minzoom, filter:['in', ['get','class'], ['literal', cls]], layout:{'line-join':'round'}, paint:{'line-color':color, 'line-width':['interpolate',['exponential',1.4],['zoom'],4,w*.6,8,w*1.3,12,w*3.5,16,w*12]}});
-  const layers = top ? [
-    road('minor', ['secondary','tertiary','minor'], 'rgba(120,138,116,.55)', .55, 9),
-    road('main', ['primary','trunk'], 'rgba(116,134,112,.7)', .8, 4),
-    road('mway', ['motorway'], 'rgba(122,140,118,.85)', 1.1, 4),
-    L0('coast', 'line', 'water', {filter:['==', ['get','class'], 'ocean'], paint:{'line-color':'#2f4d30', 'line-width':1.1}}),
-    L0('border', 'line', 'boundary', {filter:['all', ['<=', ['get','admin_level'], 4], ['!=', ['get','maritime'], 1]], paint:{'line-color':'#262a28', 'line-width':1.2, 'line-dasharray':[3,2]}}),
-    L0('village', 'symbol', 'place', {minzoom:9.5, filter:['in', ['get','class'], ['literal', ['village','suburb']]], layout:{'text-field':name, 'text-font':['Noto Sans Regular'], 'text-size':12, 'text-padding':8}, paint:halo}),
-    L0('town', 'symbol', 'place', {minzoom:6.6, filter:['==', ['get','class'], 'town'], layout:{'text-field':name, 'text-font':['Noto Sans Regular'], 'text-size':13, 'text-padding':14, 'symbol-sort-key':['get','rank']}, paint:halo}),
-    L0('city', 'symbol', 'place', {filter:['==', ['get','class'], 'city'], layout:{'text-field':name, 'text-font':['Noto Sans Regular'], 'text-size':15, 'text-padding':['interpolate',['linear'],['zoom'],4,26,7,8], 'symbol-sort-key':['get','rank']}, paint:halo}),
-    L0('country', 'symbol', 'place', {maxzoom:7, filter:['==', ['get','class'], 'country'], layout:{'text-field':name, 'text-font':['Noto Sans Bold'], 'text-size':16}, paint:halo}),
-  ] : [
-    {id:'land', type:'background', paint:{'background-color':'#4c694c'}},
-    L0('urban', 'fill', 'landuse', {filter:['in', ['get','class'], ['literal', ['residential','suburb','neighbourhood','commercial','industrial']]], paint:{'fill-color':'#3d553d'}}),
-    L0('sea', 'fill', 'water', {paint:{'fill-color':'#1c273f'}}),
-  ];
-  return {version:8, glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sources:src, layers};
+// "Green land" map: vector tiles from OpenFreeMap, drawn in our own colours. Two layers, so roads and names sit on top of the rain.
+let rideLib = null;
+const loadRide = () => rideLib || (rideLib = Promise.all([
+  getJSON('https://tiles.openfreemap.org/planet').then(j => j.tiles[0]),     // the address changes with each weekly map update
+  new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/protomaps-leaflet@4.1.1/dist/protomaps-leaflet.js'; s.onload = ok; s.onerror = () => no(new Error('map code did not load')); document.head.appendChild(s); })
+]).then(r => r[0]).catch(e => { rideLib = null; throw e; }));
+function rideLayers(url){
+  const P = protomapsL, is = (...c) => (z, f) => c.includes(f.props.class), sources = {map:{url, levelDiff:0, maxDataZoom:14}};
+  const rule = (dataLayer, symbolizer, o) => ({dataSource:'map', dataLayer, symbolizer, ...o});
+  const road = (color, w, ...c) => rule('transportation', new P.LineSymbolizer({color, lineJoin:'round', lineCap:'round', width:P.exp(1.4, [[5,w*.8],[8,w*1.4],[12,w*4],[16,w*14]])}), {filter:is(...c)});
+  const name = (cls, size, o={}) => rule('place', new P.CenteredTextSymbolizer({labelProps:['name:en','name'], font:`${o.bold ? 700 : 500} ${size}px Roboto, system-ui, sans-serif`, fill:'#fff', stroke:'rgba(0,0,0,.95)', width:3.5}),
+    {minzoom:o.min, maxzoom:o.max, filter:(z, f) => f.props.class===cls && (!o.rank || f.props.rank <= o.rank(z)), sort:(a, b) => (a.rank ?? 99) - (b.rank ?? 99)});
+  const base = P.leafletLayer({sources, backgroundColor:'#4c694c', pane:'tilePane', labelRules:[], paintRules:[
+    rule('landuse', new P.PolygonSymbolizer({fill:'#3d553d'}), {filter:is('residential','suburb','neighbourhood','commercial','industrial')}),
+    rule('water', new P.PolygonSymbolizer({fill:'#1c273f'})),
+  ]});
+  const top = P.leafletLayer({sources, pane:'baselabels', paintRules:[
+    {...road('rgba(120,138,116,.5)', .5, 'secondary','tertiary','minor'), minzoom:9},
+    road('rgba(116,134,112,.7)', .8, 'primary','trunk'),
+    road('rgba(122,140,118,.9)', 1.1, 'motorway'),
+    rule('water', new P.LineSymbolizer({color:'#2f4d30', width:1.2}), {filter:is('ocean')}),
+    rule('boundary', new P.LineSymbolizer({color:'#262a28', width:1.3, dash:[4,3]}), {filter:(z, f) => f.props.admin_level<=4 && f.props.maritime!==1}),
+  ], labelRules:[
+    name('country', 17, {bold:1, max:7}),
+    name('city', 15, {rank:z => z<=5 ? 4 : z<=6 ? 6 : 99}),
+    name('town', 13, {min:8}), name('village', 12, {min:11}), name('suburb', 12, {min:12}),
+  ]});
+  return [base, top];
 }
 async function setRideMap(){
   try{
-    await loadGL();
-    if(M.baseName !== 'ride') return;                       // another map was picked while this loaded
-    M.base = L.maplibreGL({style:rideStyle(false), pane:'tilePane', fadeDuration:0}).addTo(M.map);
-    M.baseLabels = L.maplibreGL({style:rideStyle(true), pane:'baselabels', fadeDuration:0}).addTo(M.map);
+    const url = await loadRide();
+    if(M.baseName !== 'ride' || M.base) return;             // another map was picked while this loaded
+    [M.base, M.baseLabels] = rideLayers(url); M.base.addTo(M.map); M.baseLabels.addTo(M.map);
     M.map.attributionControl.addAttribution(RIDE_ATTR);
-  }catch(e){                                                 // no graphics support or no connection to the map code: use a plain map
-    [M.base, M.baseLabels].forEach(l => { try{ if(l) M.map.removeLayer(l); }catch(_){} }); M.base = M.baseLabels = null;
-    if(M.baseName === 'ride') setBaseMap('esriDarkLabels');
-  }
+  }catch(e){ if(M.baseName === 'ride') setBaseMap('esriDarkLabels'); }        // couldn't fetch it: use a plain map
 }
 const RIDE_ATTR = '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' + WX_ATTR;
 function setBaseMap(name){
