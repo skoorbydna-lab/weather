@@ -484,7 +484,8 @@ const WI = (() => {
   const cloud = (fill, tx=0, ty=0, sc=1) => `<g transform="translate(${tx} ${ty}) scale(${sc})"><g fill="${fill}"><circle cx="22" cy="37" r="10"/><circle cx="33" cy="29" r="13"/><circle cx="45" cy="37" r="9"/><rect x="12" y="35" width="42" height="12" rx="6"/></g></g>`;
   const drops = n => { const xs = n===1?[32]:n===2?[26,38]:n===3?[22,32,42]:[19,28,37,46]; return xs.map((x,i)=>`<path d="M${x} ${46+(i%2)*3}s4.600 5.2 4.6 8.4a4.600 4.6 0 0 1-9.2 0c0-3.2 4.6-8.4 4.6-8.4z" fill="#59B0FF" stroke="#000" stroke-width="1"/>`).join(''); };
   const drizzle = () => [22,32,42].map(x=>`<circle cx="${x}" cy="54" r="2" fill="#4FA3FF"/>`).join('');
-  const snow = () => [22,32,42].map((x,i)=>`<circle cx="${x}" cy="${53+(i%2)*4}" r="2.6" fill="#fff"/>`).join('');
+  const flake = (x,y,r) => `<g transform="translate(${x} ${y})" stroke="#D9F1FF" stroke-width="${(r*.24).toFixed(2)}" stroke-linecap="round" fill="none">${[0,60,120,180,240,300].map(a=>`<path transform="rotate(${a})" d="M0 0V${-r}M${-r*.3} ${-r*.92}L0 ${-r*.6}L${r*.3} ${-r*.92}"/>`).join('')}</g>`;
+  const snow = heavy => heavy ? flake(18,53,6.8) + flake(33,56,6.8) + flake(48,53,6.8) : flake(23,54,8) + flake(42,55,8);
   const bolt = `<polygon points="33,44 26,55 32,55 29,63 39,51 33,51 36,44" fill="#FDB813"/>`;
   const fog = `<g stroke="#B9C6DD" stroke-width="3.2" stroke-linecap="round"><line x1="12" y1="50" x2="52" y2="50"/><line x1="16" y1="57" x2="48" y2="57"/></g>`;
   const LIGHT='#CFCFD3', MID='#B1B1B6', DARK='#8B8B92';
@@ -500,11 +501,11 @@ const WI = (() => {
       if(c===61||c===66) return cloud(MID, 0, -6) + drops(2);
       if(c===63) return cloud(MID, 0, -6) + drops(3);
       if(c===65||c===67) return cloud(DARK, 0, -6) + drops(4);
-      if(c>=71&&c<=77) return cloud(MID, 0, -6) + snow();
+      if(c>=71&&c<=77) return cloud(c===75?DARK:MID, 0, -6) + snow(c===75);
       if(c===80) return orb(20,16,7) + cloud(LIGHT, 2, -4, .95) + drops(2);
       if(c===81) return cloud(MID, 0, -6) + drops(3);
       if(c===82) return cloud(DARK, 0, -6) + drops(4);
-      if(c===85||c===86) return cloud(MID, 0, -6) + snow();
+      if(c===85||c===86) return cloud(c===86?DARK:MID, 0, -6) + snow(c===86);
       if(c>=95) return cloud(DARK, 0, -8) + bolt;
       return cloud(MID);
     })();
@@ -1067,7 +1068,7 @@ function skyFrame(t){
   }
   // snow
   SKY.flakes.forEach(f => { f.y += f.v; f.x += Math.sin(t/1200 + f.p)*.4 + st.wind*.01; if(f.y > H){ f.y = -3; f.x = Math.random()*W; }
-    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill(); });
+    ctx.strokeStyle = 'rgba(225,243,255,.85)'; ctx.lineWidth = .8; ctx.beginPath(); for(let k=0;k<3;k++){ const a = f.p + k*Math.PI/3, dx = Math.cos(a)*f.r*1.9, dy = Math.sin(a)*f.r*1.9; ctx.moveTo(f.x-dx, f.y-dy); ctx.lineTo(f.x+dx, f.y+dy); } ctx.stroke(); });
   // lightning
   if(st.kind==='storm'){
     if(t > SKY.nextFlash){ SKY.flash = 1; SKY.nextFlash = t + 5000 + Math.random()*10000; }
