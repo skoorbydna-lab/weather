@@ -209,13 +209,17 @@ footer{font-size:.75rem;color:var(--muted);text-align:center;padding:16px 20px 0
 .leaflet-bar a{background:#111113!important;color:#fff!important;border-color:#333!important}
 .mbtn{position:absolute;z-index:5;border:1px solid #333336;border-radius:999px;background:#0d0d0f;padding:.6em 1.1em;font-weight:500}
 #tlTime{top:10px;left:50%;transform:translateX(-50%);font-weight:700;white-space:nowrap}
+#mapInfo{top:10px;right:10px;width:44px;height:44px;padding:9px}#mapInfo svg{display:block;width:100%}
 #layBtn{right:10px;bottom:26px;display:flex;gap:10px;align-items:center}#layBtn svg{width:1.6rem;height:1.6rem}
 #mapStatus{position:absolute;z-index:5;top:58px;left:50%;transform:translateX(-50%);font-size:.8rem;text-shadow:0 1px 3px #000}
 .tl{flex:none;display:flex;align-items:center;gap:10px;padding:8px 6px 8px 14px;background:#000}
 .tl>div{flex:1;min-width:0}
-.tl .lr{display:flex;justify-content:space-between;font-size:.85rem}
-.tl .trk{position:relative}.tl input{display:block;width:100%;margin:6px 0;accent-color:var(--accent)}
-#tlMark{position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;pointer-events:none}
+.tl .lr{position:relative;display:flex;justify-content:space-between;font-size:.92rem;min-height:1.25em}.tl .hd span{position:absolute;transform:translateX(-50%)}
+.tl .trk{position:relative;margin:7px 0}
+.tl input{-webkit-appearance:none;appearance:none;display:block;width:100%;height:24px;margin:0;background:linear-gradient(90deg,#fff var(--p,0%),#3a3a3c var(--p,0%)) center/100% 4px no-repeat;border-radius:0}
+.tl input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent)}
+.tl input::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--accent)}
+#tlMark{position:absolute;top:0;bottom:0;margin-left:-1px;width:2px;background:#fff;pointer-events:none}
 .lsheet{position:absolute;z-index:6;left:0;right:0;bottom:0;max-height:100%;overflow-y:auto;background:#0d0d0f;border-radius:18px 18px 0 0;padding:14px}
 .layers{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0}
 .layers label{position:relative}
@@ -262,8 +266,9 @@ footer{font-size:.75rem;color:var(--muted);text-align:center;padding:16px 20px 0
       <div class="mapwrap">
         <div id="map"></div>
         <div class="mbtn" id="tlTime">–</div>
+        <button class="mbtn" id="mapInfo" type="button" aria-label="Map key and layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.5h.01"/></svg></button>
         <div id="mapStatus"></div>
-        <button class="mbtn" id="layBtn" type="button">Layers <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2.5 9.2 12 15.4l9.500-6.2z"/><path d="m4.600 13.2-2.1 1.4L12 20.8l9.500-6.2-2.1-1.4-7.4 4.9z"/></svg></button>
+        <button class="mbtn" id="layBtn" type="button"><span id="layName">Radar</span> <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2.5 9.2 12 15.4l9.500-6.2z"/><path d="m4.600 13.2-2.1 1.4L12 20.8l9.500-6.2-2.1-1.4-7.4 4.9z"/></svg></button>
         <div class="lsheet" id="laySheet" hidden>
           <div class="row between"><b>Map layers</b><button class="btn sm" id="layClose" type="button">Done</button></div>
           <div class="layers" id="layerBox">
@@ -274,7 +279,7 @@ footer{font-size:.75rem;color:var(--muted);text-align:center;padding:16px 20px 0
             <label><input type="checkbox" data-l="wind"><span>Wind</span></label>
             <label><input type="checkbox" data-l="wx"><span>Icons</span></label>
           </div>
-          <label class="row between">Background map <select class="btn sm" id="mapStyleSel">
+          <label class="row between">Background map <select class="btn sm" id="mapStyleSel"><option value="ride">Green land, dark sea</option>
             <option value="esriDark">Dark grey</option><option value="esriDarkLabels">Dark grey + places</option><option value="dark">Dark streets</option>
             <option value="esriLight">Light grey</option><option value="light">Streets</option><option value="sat">Satellite</option></select></label>
           <div id="mapLegend"></div>
@@ -283,7 +288,7 @@ footer{font-size:.75rem;color:var(--muted);text-align:center;padding:16px 20px 0
       </div>
       <div class="tl">
         <div>
-          <div class="lr"><span id="tlObs">Observation</span><span>Forecast</span></div>
+          <div class="lr hd"><span id="tlObs">Observation</span><span id="tlFc">Forecast</span></div>
           <div class="trk"><input type="range" id="tlSlider" min="0" max="0" value="0" aria-label="Map time"><i id="tlMark" hidden></i></div>
           <div class="lr"><span id="tlFrom">–</span><span id="tlTo">–</span></div>
         </div>
@@ -1609,7 +1614,10 @@ const LAYERS = Object.assign({radar:true, rain:true, cloud:false, temp:false, wi
 
 const TEMP_STOPS = [[-10,[124,58,237]],[-5,[99,102,241]],[0,[59,130,246]],[5,[6,182,212]],[10,[34,197,94]],[15,[234,179,8]],[20,[249,115,22]],[25,[239,68,68]],[32,[190,18,60]]];
 const WIND_STOPS = [[0,[167,243,208]],[6,[52,211,153]],[12,[250,204,21]],[18,[249,115,22]],[25,[239,68,68]],[35,[217,70,239]]];   // mph
-const RAIN_STOPS = [[0.05,[147,197,253]],[0.5,[96,165,250]],[1.5,[37,99,235]],[4,[124,58,237]],[8,[219,39,119]]];        // mm/h
+// rain colours in clear steps: [from dBZ (radar strength), from mm/h, colour]
+const RAIN_BANDS = [[8,.1,[126,170,205]],[15,.3,[77,152,255]],[20,.6,[18,114,250]],[25,1.3,[87,41,250]],[31,3,[213,0,170]],[38,8.5,[255,0,0]],[44,20,[255,140,0]],[50,48,[255,225,60]]];
+const SNOW_BANDS = [[8,.1,[201,194,247]],[20,.6,[168,156,242]],[30,2.7,[132,116,232]]];
+const rainBand = mm => { let c = null; for(const b of RAIN_BANDS) if(mm >= b[1]) c = b[2]; return c; };
 function ramp(stops, v){
   if(v<=stops[0][0]) return stops[0][1];
   for(let i=1;i<stops.length;i++) if(v<=stops[i][0]){ const [a,ca]=stops[i-1], [b,cb]=stops[i], f=(v-a)/(b-a); return ca.map((c,j)=>c+(cb[j]-c)*f); }
@@ -1678,7 +1686,7 @@ function drawFields(c, dpr, size){
   const ctx = c.getContext('2d'); ctx.clearRect(0, 0, c.width, c.height);
   if(!M.grid || !M.fields || !(LAYERS.temp || LAYERS.rain || LAYERS.cloud)) return;
   const rainOn = LAYERS.rain && !(M.tlMode==='radar' && LAYERS.radar && M.radarFrames.length);   // real radar and forecast rain are never shown together
-  const step = 6, {lons, lats} = axes(size, step), cols = lons.length, rows = lats.length, F = M.fields;
+  const step = 3, {lons, lats} = axes(size, step), cols = lons.length, rows = lats.length, F = M.fields;
   const off = document.createElement('canvas'); off.width = cols; off.height = rows;
   const octx = off.getContext('2d'), img = octx.createImageData(cols, rows), D = img.data;
   for(let j=0;j<rows;j++) for(let i=0;i<cols;i++){
@@ -1687,7 +1695,7 @@ function drawFields(c, dpr, size){
     const lat = lats[j], lon = lons[i];
     if(LAYERS.temp){ const t = sampleF(F.temp, lat, lon); if(t!=null) over(ramp(TEMP_STOPS, t), .42); }
     if(LAYERS.cloud){ const cc = sampleF(F.cloud, lat, lon); if(cc!=null && cc>10) over([238,242,248], Math.min(.6, (cc-10)/90*.6)); }
-    if(rainOn){ const p = sampleF(F.rain, lat, lon); if(p!=null && p>=0.05) over(ramp(RAIN_STOPS, p), Math.min(.82, .28 + p*.14)); }
+    if(rainOn){ const p = sampleF(F.rain, lat, lon); const c = p==null ? null : rainBand(p); if(c) over(c, .95); }
     const o = (j*cols+i)*4; D[o]=r; D[o+1]=g; D[o+2]=b; D[o+3]=a*255;
   }
   octx.putImageData(img, 0, 0);
@@ -1768,7 +1776,8 @@ function updateLegend(){
     const km = S.unit!=='mph', ticks = [0,5,10,15,20,25,30,35];
     rows.push(legendRow(`Wind ${S.unit}`, WIND_STOPS, 0, 35, ticks, lin, v => km ? Math.round(v*1.609) : v));
   }
-  if(LAYERS.rain) rows.push(legendRow('Rain mm/h', RAIN_STOPS, 0.05, 8, [0.1,0.25,0.5,1,2,4,8], v=>Math.log(v), v=>v));
+  const steps = (name, B, txt) => `<div class="lrow"><span class="lname">${name}</span><div class="lscale" style="padding:0;display:flex">${B.map((b,i) => `<span style="flex:1"><i style="display:block;height:11px;background:${rgb(b[2])}"></i>${txt(b,i)}</span>`).join('')}</div></div>`;
+  if(LAYERS.rain || LAYERS.radar) rows.push(steps('Rain mm/h', RAIN_BANDS, b => b[1]) + steps('Snow on radar', SNOW_BANDS, (b,i) => ['light','medium','heavy'][i]));
   if(LAYERS.cloud) rows.push(`<div class="lrow"><span class="lname">Cloud</span><div class="lscale"><div class="bar" style="background:linear-gradient(90deg,rgba(238,242,248,0),rgba(238,242,248,.85))"></div><div class="ticks"><span style="left:0">10%</span><span style="left:50%">55%</span><span style="left:100%">100%</span></div></div></div>`);
   $('mapLegend').innerHTML = rows.join('');
 }
@@ -1791,14 +1800,55 @@ const BASEMAPS = {
   esriLight:      {url:ESRI('Canvas/World_Light_Gray_Base'), cls:'plain', max:16, attr:'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors'},
   sat:            {url:ESRI('World_Imagery'),                cls:'plain', max:18, labels:ESRI('Reference/World_Boundaries_and_Places'), attr:'Tiles © Esri — Esri, Maxar, Earthstar Geographics'},
 };
+// "Green land" map: vector tiles from OpenFreeMap in our own colours. Two layers, so roads and names sit on top of the rain.
+const GL_LIBS = ['https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js'];
+let glReady = null;
+const loadGL = () => glReady || (glReady = GL_LIBS.reduce((p, u) => p.then(() => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => no(new Error('map code did not load')); document.head.appendChild(s); })), Promise.resolve()).catch(e => { glReady = null; throw e; }));
+function rideStyle(top){
+  const src = {omt:{type:'vector', url:'https://tiles.openfreemap.org/planet', tileSize:256}}, L0 = (id, type, layer, o) => ({id, type, source:'omt', 'source-layer':layer, ...o});
+  const name = ['coalesce', ['get','name:en'], ['get','name']], halo = {'text-color':'#fff', 'text-halo-color':'rgba(0,0,0,.9)', 'text-halo-width':1.8, 'text-halo-blur':.3};
+  const road = (id, cls, color, w, minzoom) => L0(id, 'line', 'transportation', {minzoom, filter:['in', ['get','class'], ['literal', cls]], layout:{'line-join':'round'}, paint:{'line-color':color, 'line-width':['interpolate',['exponential',1.4],['zoom'],4,w*.6,8,w*1.3,12,w*3.5,16,w*12]}});
+  const layers = top ? [
+    road('minor', ['secondary','tertiary','minor'], 'rgba(120,138,116,.55)', .55, 9),
+    road('main', ['primary','trunk'], 'rgba(116,134,112,.7)', .8, 4),
+    road('mway', ['motorway'], 'rgba(122,140,118,.85)', 1.1, 4),
+    L0('coast', 'line', 'water', {filter:['==', ['get','class'], 'ocean'], paint:{'line-color':'#2f4d30', 'line-width':1.1}}),
+    L0('border', 'line', 'boundary', {filter:['all', ['<=', ['get','admin_level'], 4], ['!=', ['get','maritime'], 1]], paint:{'line-color':'#262a28', 'line-width':1.2, 'line-dasharray':[3,2]}}),
+    L0('village', 'symbol', 'place', {minzoom:9.5, filter:['in', ['get','class'], ['literal', ['village','suburb']]], layout:{'text-field':name, 'text-font':['Noto Sans Regular'], 'text-size':12, 'text-padding':8}, paint:halo}),
+    L0('town', 'symbol', 'place', {minzoom:6.6, filter:['==', ['get','class'], 'town'], layout:{'text-field':name, 'text-font':['Noto Sans Regular'], 'text-size':13, 'text-padding':14, 'symbol-sort-key':['get','rank']}, paint:halo}),
+    L0('city', 'symbol', 'place', {filter:['==', ['get','class'], 'city'], layout:{'text-field':name, 'text-font':['Noto Sans Regular'], 'text-size':15, 'text-padding':['interpolate',['linear'],['zoom'],4,26,7,8], 'symbol-sort-key':['get','rank']}, paint:halo}),
+    L0('country', 'symbol', 'place', {maxzoom:7, filter:['==', ['get','class'], 'country'], layout:{'text-field':name, 'text-font':['Noto Sans Bold'], 'text-size':16}, paint:halo}),
+  ] : [
+    {id:'land', type:'background', paint:{'background-color':'#4c694c'}},
+    L0('urban', 'fill', 'landuse', {filter:['in', ['get','class'], ['literal', ['residential','suburb','neighbourhood','commercial','industrial']]], paint:{'fill-color':'#3d553d'}}),
+    L0('sea', 'fill', 'water', {paint:{'fill-color':'#1c273f'}}),
+  ];
+  return {version:8, glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sources:src, layers};
+}
+async function setRideMap(){
+  try{
+    await loadGL();
+    if(M.baseName !== 'ride') return;                       // another map was picked while this loaded
+    M.base = L.maplibreGL({style:rideStyle(false), pane:'tilePane', fadeDuration:0}).addTo(M.map);
+    M.baseLabels = L.maplibreGL({style:rideStyle(true), pane:'baselabels', fadeDuration:0}).addTo(M.map);
+    M.map.attributionControl.addAttribution(RIDE_ATTR);
+  }catch(e){                                                 // no graphics support or no connection to the map code: use a plain map
+    [M.base, M.baseLabels].forEach(l => { try{ if(l) M.map.removeLayer(l); }catch(_){} }); M.base = M.baseLabels = null;
+    if(M.baseName === 'ride') setBaseMap('esriDarkLabels');
+  }
+}
+const RIDE_ATTR = '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' + WX_ATTR;
 function setBaseMap(name){
+  M.baseName = name;
+  M.map.attributionControl.removeAttribution(RIDE_ATTR);
+  if(!M.map.getPane('baselabels')){ M.map.createPane('baselabels'); M.map.getPane('baselabels').style.zIndex = 500; M.map.getPane('baselabels').style.pointerEvents = 'none'; }
+  if(name==='ride'){ [M.base, M.baseLabels].forEach(l => l && M.map.removeLayer(l)); M.base = M.baseLabels = null; setRideMap(); return; }
   const b = BASEMAPS[name] || BASEMAPS.light;
   if(M.base) M.map.removeLayer(M.base);
   if(M.baseLabels){ M.map.removeLayer(M.baseLabels); M.baseLabels = null; }
   M.base = L.tileLayer(b.url, {maxZoom:19, maxNativeZoom:b.max, className:'maptiles ' + b.cls, attribution:b.attr + WX_ATTR}).addTo(M.map);
   M.base.bringToBack();
   if(b.labels){
-    if(!M.map.getPane('baselabels')){ M.map.createPane('baselabels'); M.map.getPane('baselabels').style.zIndex = 500; M.map.getPane('baselabels').style.pointerEvents = 'none'; }
     M.baseLabels = L.tileLayer(b.labels, {pane:'baselabels', maxZoom:19, maxNativeZoom:b.max, opacity:.9}).addTo(M.map);
   }
 }
@@ -1808,10 +1858,10 @@ function showMap(){
   if(typeof L==='undefined'){ $('mapStatus').innerHTML='<span class="err">map library failed to load</span>'; return; }
   M.visible = true;
   if(!M.map){
-    M.map = L.map('map', {zoomControl:true, attributionControl:true}).setView([S.loc.lat, S.loc.lon], 8);
-    setBaseMap(store.get('mapStyle','light'));
+    M.map = L.map('map', {zoomControl:!matchMedia('(pointer: coarse)').matches, attributionControl:true, zoomSnap:.25, minZoom:4}).setView([S.loc.lat, S.loc.lon], 6.25);
+    setBaseMap(store.get('mapStyle2','ride'));
     M.map.createPane('fields'); M.map.getPane('fields').style.zIndex = 350;
-    M.map.createPane('radar');  M.map.getPane('radar').style.zIndex = 360;
+    M.map.attributionControl.setPrefix(false); M.map.createPane('radar');  M.map.getPane('radar').style.zIndex = 360;
     M.map.createPane('wind');   M.map.getPane('wind').style.zIndex = 450;
     M.map.createPane('labels'); M.map.getPane('labels').style.zIndex = 650;
     const CL = CanvasLayer(L);
@@ -1832,12 +1882,12 @@ function showMap(){
         updateLegend();
       };
     });
-    $('mapStyleSel').value = store.get('mapStyle','light');
-    $('mapStyleSel').onchange = e => { store.set('mapStyle', e.target.value); setBaseMap(e.target.value); };
+    $('mapStyleSel').value = store.get('mapStyle2','ride');
+    $('mapStyleSel').onchange = e => { store.set('mapStyle2', e.target.value); setBaseMap(e.target.value); };
     M.map.on('moveend', () => { clearTimeout(M.timers.move); M.timers.move = setTimeout(loadGrid, 900); });
     $('tlSlider').oninput = e => { M.tlTouched = true; tlGo(+e.target.value); };
     $('tlPlay').onclick = tlPlay;
-    $('layBtn').onclick = () => { $('laySheet').hidden = false; updateLegend(); };
+    $('mapInfo').onclick = $('layBtn').onclick = () => { $('laySheet').hidden = false; updateLegend(); };
     $('layClose').onclick = () => { $('laySheet').hidden = true; };
     loadRadar();
     setInterval(() => { if(M.visible) loadRadar(); }, 5*60000);
@@ -1862,19 +1912,21 @@ M.tl = 0; M.tlMode = 'radar'; M.tlTouched = false;
 function gridNow(){ const d = M.grid && M.grid.data[0]; if(!d) return 0; const off = d.utc_offset_seconds || 0, i = d.hourly.time.findIndex(t => Date.parse(t+':00Z') - off*1000 + 3600000 > Date.now()); return Math.max(0, i); }
 function tlParts(){ const R = LAYERS.radar ? M.radarFrames.length : 0, n = M.grid ? M.grid.data[0].hourly.time.length : 0, first = gridNow() + (R ? 1 : 0); return {R, first, total: R + Math.max(0, n-first)}; }
 const clockOf = ms => new Date(ms).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const dayClock = ms => `${new Date(ms).toLocaleDateString('en-GB',{weekday:'short'}).toUpperCase()} ${clockOf(ms)}`;
 function tlSetup(){
   const {R, first, total} = tlParts(), s = $('tlSlider'); if(!total) return;
   s.max = total-1;
   if(!M.tlTouched) M.tl = R ? R-1 : 0;
   const t = M.grid ? M.grid.data[0].hourly.time : null, end = t ? `${wday(t[t.length-1].slice(0,10)).toUpperCase()} ${hhmm(t[t.length-1])}` : '–';
-  $('tlFrom').textContent = R ? clockOf(M.radarFrames[0].time*1000) : t ? hhmm(t[first]) : '–'; $('tlTo').textContent = end;
-  $('tlObs').textContent = R ? 'Radar' : '';
-  const mk = $('tlMark'); mk.hidden = !(R && total>R); if(R && total>1) mk.style.left = `calc(8px + (100% - 16px) * ${(R-1)/(total-1)})`;
+  $('tlFrom').textContent = R ? dayClock(M.radarFrames[0].time*1000) : t ? hhmm(t[first]) : '–'; $('tlTo').textContent = end;
+  $('tlObs').textContent = R ? 'Observation' : '';
+  const mk = $('tlMark'); mk.hidden = !(R && total>R); if(R && total>1) mk.style.left = `calc(9px + (100% - 18px) * ${(R-1)/(total-1)})`;
+  const cut = R && total>1 ? (R-1)/(total-1)*100 : 0; $('tlObs').style.left = Math.max(15, cut/2)+'%'; $('tlFc').style.left = (cut+100)/2+'%'; $('tlFc').hidden = total<=R;
   tlGo(Math.min(M.tl, total-1), true);
 }
 function tlGo(i, force){
   const {R, first} = tlParts(), mode = i<R ? 'radar' : 'fc', idx = mode==='radar' ? gridNow() : first + i - R, redraw = force || mode!==M.tlMode || idx!==M.fcIdx;
-  M.tl = i; M.tlMode = mode; M.fcIdx = idx; $('tlSlider').value = i;
+  M.tl = i; M.tlMode = mode; M.fcIdx = idx; $('tlSlider').value = i; { const m = +$('tlSlider').max || 1; $('tlSlider').style.setProperty('--p', `calc(9px + (100% - 18px) * ${i/m})`); } $('layName').textContent = mode==='radar' ? 'Radar' : 'Forecast';
   if(mode==='radar'){ showRadar(i); const f = M.radarFrames[i]; $('tlTime').textContent = `${new Date(f.time*1000).toLocaleDateString('en-GB',{weekday:'short'}).toUpperCase()} ${clockOf(f.time*1000)}`; }
   else { Object.values(M.radarLayers).forEach(l => l.setOpacity(0)); const t = M.grid.data[0].hourly.time[idx]; $('tlTime').textContent = t ? `${wday(t.slice(0,10)).toUpperCase()} ${hhmm(t)}` : '–'; }
   if(redraw) drawGrid();
@@ -1897,9 +1949,50 @@ async function loadRadar(){
     tlSetup();
   }catch(e){ if(!M.radarFrames.length) toast('Radar is unavailable right now'); }
 }
+// Rain Viewer sends one fixed colour scheme. Each colour stands for a rain strength (dBZ, from -10 up), so look it up and repaint it in our steps.
+const RV_RAIN = '6361591466635a1969665c1e6c685d246f6b5f29726e612e75706234787364397c75653e7f786744827b6949857d6a4e88806c548b826d598e856f5e928871649e93756eaa9e7978b6a97e82c2b4828ccec08796d2c48ba0d6c88faadacc93b4ded097be88ddeeff6cd1ebff51c5e8ff36bae5ff1baee2ff00a3e0ff009ad5ff0091caff0088bfff007fb4ff0077aaff0070a3ff00699cff006295ff005b8eff005588ff005180ff004e78ff004a70ff004768ffffee00ffffe000ffffd200ffffc500ffffb700ffffaa00ffff9f00ffff9500ffff8b00ffff8100ffff4400fff23600ffe62800ffd91b00ffcd0d00ffc10000ffa80000ff8f0000ff760000ff5d0000ffffaaffffff9fffffff95ffffff8bffffff81ffffff77ffffff6cffffff62ffffff58ffffff4effffffffffff';
+const RV_SNOW = 'cfffff00ceffff0ccdffff19ccffff26cbffff33cbffff3fcaffff4cc9ffff59c8ffff66c7ffff72c7ffff7fc6ffff8cc5ffff99c4ffffa5c3ffffb2c3ffffbfc2ffffccc1ffffd8c0ffffe5bffffff2bfffffffb8f8ffffb2f2ffffabebffffa5e5ffff9fdfffff98d8ffff92d2ffff8bcbffff85c5ffff7fbfffff78b8ffff72b2ffff6babffff65a5ffff5f9fffff5b9bffff5898ffff5595ffff5292ffff4f8fffff4b8bffff4888ffff4585ffff4282ffff3f7fffff3b7bffff3878ffff3575ffff3272ffff2f6fffff2b6bffff2868ffff2565ffff2262ffff1f5fffff1b5bffff1858ffff1555ffff1252ffff0f4fffff0c4bffff0948ffff0645ffff0242ffff003fffff003bffff0038ffff0035ffff0032ffff002fffff002bffff0028ffff0025ffff0022ffff001fffff';
+let RVMAP = null;
+function rvMap(){
+  if(RVMAP) return RVMAP;
+  RVMAP = new Map();
+  [[RV_RAIN, RAIN_BANDS],[RV_SNOW, SNOW_BANDS]].forEach(([hex, bands]) => { for(let i=0;i<hex.length/8;i++){
+    const v = [0,2,4,6].map(k => parseInt(hex.substr(i*8+k, 2), 16)), key = ((v[3]<<24)|(v[2]<<16)|(v[1]<<8)|v[0])>>>0;
+    let c = null; for(const b of bands) if(i-10 >= b[0]) c = b[2];
+    if(!RVMAP.has(key)) RVMAP.set(key, c ? ((245<<24)|(c[2]<<16)|(c[1]<<8)|c[0])>>>0 : 0);
+  } });
+  RVMAP.table = [...RVMAP.entries()].filter(([k]) => (k>>>24) >= 64);
+  return RVMAP;
+}
+function repaint(px){                                        // px: Uint32Array of ABGR pixels
+  const map = rvMap(); let last = 0, out = 0;
+  for(let i=0;i<px.length;i++){
+    const v = px[i];
+    if(v !== last){
+      last = v; out = map.get(v);
+      if(out === undefined){                                 // blended edge colour: take the nearest known one
+        out = 0;
+        if((v>>>24) >= 64){ let best = 1e9; for(const [k,c] of map.table){ const a=(k&255)-(v&255), b=((k>>8)&255)-((v>>8)&255), d=((k>>16)&255)-((v>>16)&255), q=a*a+b*b+d*d; if(q<best){ best = q; out = c; } } }
+        map.set(v, out);
+      }
+    }
+    px[i] = out;
+  }
+}
+let RadarTiles = null;
 function radarLayer(f){
+  if(!RadarTiles) RadarTiles = L.GridLayer.extend({
+    createTile(c, done){
+      const t = document.createElement('canvas'), img = new Image(); t.width = t.height = 512;
+      img.crossOrigin = 'anonymous';
+      img.onload = () => { try{ const x = t.getContext('2d', {willReadFrequently:true}); x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0, 512, 512); const d = x.getImageData(0, 0, 512, 512); repaint(new Uint32Array(d.data.buffer)); x.putImageData(d, 0, 0); done(null, t); }catch(e){ done(e, t); } };
+      img.onerror = () => done(new Error('radar tile'), t);
+      img.src = `${M.radarHost}${this.options.path}/512/${c.z}/${c.x}/${c.y}/2/1_1.png`;
+      return t;
+    }
+  });
   if(!M.radarLayers[f.path]){
-    M.radarLayers[f.path] = L.tileLayer(`${M.radarHost}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, {pane:'radar', opacity:0, maxNativeZoom:7, maxZoom:18, tileSize:256, zIndex:1});
+    M.radarLayers[f.path] = new RadarTiles({path:f.path, pane:'radar', opacity:0, maxNativeZoom:7, maxZoom:18, tileSize:256, keepBuffer:0, updateWhenIdle:true});
     M.radarGroup.addLayer(M.radarLayers[f.path]);
   }
   return M.radarLayers[f.path];
@@ -1907,7 +2000,7 @@ function radarLayer(f){
 function showRadar(i){
   if(!M.radarFrames.length || i<0) return;
   const f = M.radarFrames[i];
-  radarLayer(f).setOpacity(0.7);
+  radarLayer(f).setOpacity(1);
   Object.entries(M.radarLayers).forEach(([p,l]) => { if(p!==f.path) l.setOpacity(0); });
   if(M.radarFrames[i+1]) radarLayer(M.radarFrames[i+1]);
 }
