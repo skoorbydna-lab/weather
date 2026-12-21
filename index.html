@@ -152,6 +152,7 @@ footer{font-size:.75rem;color:var(--muted);text-align:center;padding:16px 20px 0
 .hchips{display:flex;justify-content:space-between;gap:6px;padding:0 10px 10px}
 .hr{position:relative;border-top:1px solid var(--line);height:3.5rem}
 .hr:before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:4px;border-radius:0 3px 3px 0;background:var(--s)}
+.rboth{display:grid;gap:2px;line-height:1.15}.rboth>span:last-child{font-size:.88rem;text-align:right;padding-right:.75em}
 .hr .n{font-size:1.12rem;text-align:left}.hr .t{font-size:1.4rem}.hr .x small,.hr .n small{font-size:.75em}
 .hnote{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:10px 14px}
 .key i{display:inline-block;width:4px;height:.95em;border-radius:2px;margin:0 .35em 0 .7em;vertical-align:-.12em}
@@ -813,12 +814,12 @@ function drawDayGram(){
 }
 
 // ---------- hourly tab ----------
-S.hT = store.get('hT', 'temp'); S.hX = store.get('hX', 'hum'); S.hR = store.get('hR', 'mm');
+S.hT = store.get('hT', 'temp'); S.hX = store.get('hX', 'hum'); S.hR = store.get('hR2', 'both');
 function hourTools(){
   const x = {hum:['Humidity',IC.drop], cloud:['Cloud','<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="8.5" cy="14" r="4.5"/><circle cx="13" cy="10.5" r="5"/><circle cx="17" cy="14.5" r="4"/><rect x="8" y="13" width="9.5" height="5.5"/></svg>'], uv:['UV',IC.sun]}[S.hX];
-  $('hTool').innerHTML = `<span>${IC.clock}Time</span><span>${IC.sun}Sky</span><button type="button" data-k="hT">${S.hT==='temp'?IC.therm+'Temp':IC.feel+'Feels'}</button><span>${IC.wind}Wind</span><span>${IC.gust}Gusts</span><button type="button" data-k="hX">${x[1]+x[0]}</button><button type="button" data-k="hR">${S.hR==='mm'?IC.brolly+'Rain mm':IC.brolly+'Chance'}</button>`;
-  const cyc = {hT:['temp','feels'], hX:['hum','cloud','uv'], hR:['mm','pct']};
-  $('hTool').querySelectorAll('button').forEach(b => b.onclick = () => { const k = b.dataset.k, a = cyc[k]; S[k] = a[(a.indexOf(S[k])+1)%a.length]; store.set(k, S[k]); renderHourly(); });
+  $('hTool').innerHTML = `<span>${IC.clock}Time</span><span>${IC.sun}Sky</span><button type="button" data-k="hT">${S.hT==='temp'?IC.therm+'Temp':IC.feel+'Feels'}</button><span>${IC.wind}Wind</span><span>${IC.gust}Gusts</span><button type="button" data-k="hX">${x[1]+x[0]}</button><button type="button" data-k="hR">${IC.brolly}${{both:'Rain mm + %', mm:'Rain mm', pct:'Chance %'}[S.hR]}</button>`;
+  const cyc = {hT:['temp','feels'], hX:['hum','cloud','uv'], hR:['both','mm','pct']};
+  $('hTool').querySelectorAll('button').forEach(b => b.onclick = () => { const k = b.dataset.k, a = cyc[k]; S[k] = a[(a.indexOf(S[k])+1)%a.length]; store.set(k==='hR' ? 'hR2' : k, S[k]); renderHourly(); });
 }
 function renderHourly(){
   hourTools();
@@ -835,7 +836,7 @@ function renderHourly(){
       last = dt;
     }
     const x = X ? X[i] : null, w = h.wind_speed_10m[i], dir = h.wind_direction_10m[i], pc = chanceFrom(i);
-    html += `<div class="hgrid hr" style="--s:${scoreColour(rideScore(i))}"><span class="n">${t.slice(11,13)}</span><span>${WI(h.weather_code[i], h.is_day?h.is_day[i]:1, 36)}</span><span class="t ${tcls(Te[i])}">${deg(Te[i])}</span><span>${dial(dir, w)}</span><span>${dial(dir, h.wind_gusts_10m[i], 1)}</span><span class="x">${x==null?'–':Math.round(x)+(S.hX==='uv'?'':'<small>%</small>')}</span>${S.hR==='mm' ? mmPill(rainFrom(i)) : `<span class="pill${pc>=30?'':' none'}">${pc==null?'–':pc+' <small>%</small>'}</span>`}</div>`;
+    html += `<div class="hgrid hr" style="--s:${scoreColour(rideScore(i))}"><span class="n">${t.slice(11,13)}</span><span>${WI(h.weather_code[i], h.is_day?h.is_day[i]:1, 36)}</span><span class="t ${tcls(Te[i])}">${deg(Te[i])}</span><span>${dial(dir, w)}</span><span>${dial(dir, h.wind_gusts_10m[i], 1)}</span><span class="x">${x==null?'–':Math.round(x)+(S.hX==='uv'?'':'<small>%</small>')}</span>${S.hR==='mm' ? mmPill(rainFrom(i)) : S.hR==='both' ? `<span class="rboth">${mmPill(rainFrom(i))}<span class="${pc>=30?'blue':'muted'}">${pc==null?'–':pc+'%'}</span></span>` : `<span class="pill${pc>=30?'':' none'}">${pc==null?'–':pc+' <small>%</small>'}</span>`}</div>`;
   }
   $('hourList').innerHTML = html; panel.scrollTop = keep;
 }
