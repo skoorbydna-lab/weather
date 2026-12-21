@@ -1810,20 +1810,20 @@ function rideLayers(url){
   const P = protomapsL, is = (...c) => (z, f) => c.includes(f.props.class), sources = {map:{url, levelDiff:0, maxDataZoom:14}};
   const rule = (dataLayer, symbolizer, o) => ({dataSource:'map', dataLayer, symbolizer, ...o});
   const road = (color, w, ...c) => rule('transportation', new P.LineSymbolizer({color, lineJoin:'round', lineCap:'round', width:P.exp(1.4, [[5,w*.8],[8,w*1.4],[12,w*4],[16,w*14]])}), {filter:is(...c)});
-  const name = (cls, size, o={}) => rule('place', new P.CenteredTextSymbolizer({labelProps:['name:en','name'], font:`${o.bold ? 700 : 500} ${size}px Roboto, system-ui, sans-serif`, fill:'#fff', stroke:'rgba(0,0,0,.95)', width:3.5}),
+  const name = (cls, size, o={}) => rule('place', new P.CenteredTextSymbolizer({labelProps:['name:en','name'], font:`${o.bold ? 700 : 500} ${size}px Roboto, system-ui, sans-serif`, fill:'#fff', stroke:'rgba(0,0,0,.9)', width:1.8}),
     {minzoom:o.min, maxzoom:o.max, filter:(z, f) => f.props.class===cls && (!o.rank || f.props.rank <= o.rank(z)), sort:(a, b) => (a.rank ?? 99) - (b.rank ?? 99)});
-  const base = P.leafletLayer({sources, backgroundColor:'#4c694c', pane:'tilePane', labelRules:[], paintRules:[
+  const base = P.leafletLayer({sources, attribution:'', backgroundColor:'#4c694c', pane:'tilePane', labelRules:[], paintRules:[
     rule('landuse', new P.PolygonSymbolizer({fill:'#3d553d'}), {filter:is('residential','suburb','neighbourhood','commercial','industrial')}),
     rule('water', new P.PolygonSymbolizer({fill:'#1c273f'})),
   ]});
-  const top = P.leafletLayer({sources, pane:'baselabels', paintRules:[
+  const top = P.leafletLayer({sources, attribution:'', pane:'baselabels', paintRules:[
     {...road('rgba(120,138,116,.5)', .5, 'secondary','tertiary','minor'), minzoom:9},
     road('rgba(116,134,112,.7)', .8, 'primary','trunk'),
     road('rgba(122,140,118,.9)', 1.1, 'motorway'),
     rule('water', new P.LineSymbolizer({color:'#2f4d30', width:1.2}), {filter:is('ocean')}),
     rule('boundary', new P.LineSymbolizer({color:'#262a28', width:1.3, dash:[4,3]}), {filter:(z, f) => f.props.admin_level<=4 && f.props.maritime!==1}),
   ], labelRules:[
-    name('country', 17, {bold:1, max:7}),
+    name('country', 16, {bold:1, max:7}),
     name('city', 15, {rank:z => z<=5 ? 4 : z<=6 ? 6 : 99}),
     name('town', 13, {min:8}), name('village', 12, {min:11}), name('suburb', 12, {min:12}),
   ]});
@@ -1858,7 +1858,7 @@ function showMap(){
   if(typeof L==='undefined'){ $('mapStatus').innerHTML='<span class="err">map library failed to load</span>'; return; }
   M.visible = true;
   if(!M.map){
-    M.map = L.map('map', {zoomControl:!matchMedia('(pointer: coarse)').matches, attributionControl:true, zoomSnap:.25, minZoom:4}).setView([S.loc.lat, S.loc.lon], 6.25);
+    M.map = L.map('map', {zoomControl:!matchMedia('(pointer: coarse)').matches, attributionControl:true, zoomSnap:.25, minZoom:4}).setView([S.loc.lat, S.loc.lon], 6.5);
     setBaseMap(store.get('mapStyle2','ride'));
     M.map.createPane('fields'); M.map.getPane('fields').style.zIndex = 350;
     M.map.attributionControl.setPrefix(false); M.map.createPane('radar');  M.map.getPane('radar').style.zIndex = 360;
