@@ -13,6 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script type="importmap">{"imports":{"@openmeteo/file-format-wasm":"https://cdn.jsdelivr.net/npm/@openmeteo/file-format-wasm@0.0.21/dist/om_file_format.web.js"}}</script>
 <style>
 :root{
   --bg:#000;--card:#141416;--chip:#1c1c1f;--ink:#fff;--muted:#a3a3a9;--line:#2b2b2f;
@@ -283,7 +284,7 @@ footer{font-size:.75rem;color:var(--muted);text-align:center;padding:16px 20px 0
             <option value="esriDark">Dark grey</option><option value="esriDarkLabels">Dark grey + places</option><option value="dark">Dark streets</option>
             <option value="esriLight">Light grey</option><option value="light">Streets</option><option value="sat">Satellite</option></select></label>
           <div id="mapLegend"></div>
-          <div class="muted small">Left of the white mark is real radar from the last 2 hours. Right of it is the forecast; rain only shows where at least 2 of DMI, ICON and the Met Office agree.</div>
+          <div class="muted small">Left of the white mark is real radar from the last 2 hours. Right of it is the Met Office’s 2 km forecast: the rain in the hour up to the time shown. Away from the UK it uses a coarser forecast.</div>
         </div>
       </div>
       <div class="tl">
@@ -1653,6 +1654,7 @@ const CanvasLayer = L => L.Layer.extend({
 function sampleF(arr, lat, lon){
   const g = M.grid;
   let fx = (lon - (g.w + g.dLon/2))/g.dLon, fy = (lat - (g.so + g.dLat/2))/g.dLat;
+  if(fx < -.6 || fy < -.6 || fx > g.nx-.4 || fy > g.ny-.4) return null;      // outside the area we have: draw nothing
   fx = Math.max(0, Math.min(g.nx-1, fx)); fy = Math.max(0, Math.min(g.ny-1, fy));
   const x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = Math.min(g.nx-1, x0+1), y1 = Math.min(g.ny-1, y0+1), tx = fx-x0, ty = fy-y0;
   const a = arr[y0*g.nx+x0], b = arr[y0*g.nx+x1], c = arr[y1*g.nx+x0], d = arr[y1*g.nx+x1];
@@ -1685,7 +1687,7 @@ function buildFields(){
 function drawFields(c, dpr, size){
   const ctx = c.getContext('2d'); ctx.clearRect(0, 0, c.width, c.height);
   if(!M.grid || !M.fields || !(LAYERS.temp || LAYERS.rain || LAYERS.cloud)) return;
-  const rainOn = LAYERS.rain && !(M.tlMode==='radar' && LAYERS.radar && M.radarFrames.length);   // real radar and forecast rain are never shown together
+  const rainOn = LAYERS.rain && HD.state==='off' && !(M.tlMode==='radar' && LAYERS.radar && M.radarFrames.length);   // real radar and forecast rain are never shown together
   const step = 3, {lons, lats} = axes(size, step), cols = lons.length, rows = lats.length, F = M.fields;
   const off = document.createElement('canvas'); off.width = cols; off.height = rows;
   const octx = off.getContext('2d'), img = octx.createImageData(cols, rows), D = img.data;
@@ -1784,9 +1786,11 @@ function updateLegend(){
 
 // redraw everything that depends on the forecast hour
 function drawGrid(){
-  if(!M.map || !M.grid) { updateLegend && M.map && updateLegend(); return; }
+  if(!M.map) return;
+  M.rainLayer.redraw(); updateLegend();
+  if(!M.grid) return;
   buildFields();
-  M.fieldLayer.redraw(); M.windLayer.redraw(); drawIcons(); updateLegend();
+  M.fieldLayer.redraw(); M.windLayer.redraw(); drawIcons();
 }
 
 // background map styles (all free, no key)
@@ -1866,6 +1870,8 @@ function showMap(){
     M.map.createPane('labels'); M.map.getPane('labels').style.zIndex = 650;
     const CL = CanvasLayer(L);
     M.fieldLayer = new CL('fields', drawFields).addTo(M.map);
+    M.map.createPane('hdrain'); M.map.getPane('hdrain').style.zIndex = 355;
+    M.rainLayer = new CL('hdrain', drawRain).addTo(M.map);
     M.windLayer = new CL('wind', windReset, windClear).addTo(M.map);
     M.radarGroup = L.layerGroup(); M.iconGroup = L.layerGroup();
     if(LAYERS.radar) M.radarGroup.addTo(M.map);
@@ -1878,7 +1884,7 @@ function showMap(){
         else if(l==='wx'){ cb.checked ? M.iconGroup.addTo(M.map) : M.map.removeLayer(M.iconGroup); }
         else if(l==='wind'){ M.windLayer.redraw(); }
         else M.fieldLayer.redraw();
-        if(l==='rain' && cb.checked) loadRainAgree();
+        M.rainLayer.redraw(); if(cb.checked) loadGrid();
         updateLegend();
       };
     });
@@ -1889,13 +1895,12 @@ function showMap(){
     $('tlPlay').onclick = tlPlay;
     $('mapInfo').onclick = $('layBtn').onclick = () => { $('laySheet').hidden = false; updateLegend(); };
     $('layClose').onclick = () => { $('laySheet').hidden = true; };
-    loadRadar();
-    setInterval(() => { if(M.visible) loadRadar(); }, 5*60000);
+    setInterval(() => { if(M.visible){ loadRadar(); hdLoad(); } }, 5*60000);
     updateLegend();
   }
   setTimeout(() => { M.map.invalidateSize(); M.fieldLayer.redraw(); M.windLayer.redraw(); }, 60);
   placeMe();
-  loadGrid();
+  loadRadar(); hdLoad(); loadGrid();
 }
 
 function placeMe(){
@@ -1909,33 +1914,121 @@ function centreMap(){ if(M.map){ M.map.setView([S.loc.lat, S.loc.lon], M.map.get
 
 // ---------- one time slider: real radar first, then the forecast hours ----------
 M.tl = 0; M.tlMode = 'radar'; M.tlTouched = false;
-function gridNow(){ const d = M.grid && M.grid.data[0]; if(!d) return 0; const off = d.utc_offset_seconds || 0, i = d.hourly.time.findIndex(t => Date.parse(t+':00Z') - off*1000 + 3600000 > Date.now()); return Math.max(0, i); }
-function tlParts(){ const R = LAYERS.radar ? M.radarFrames.length : 0, n = M.grid ? M.grid.data[0].hourly.time.length : 0, first = gridNow() + (R ? 1 : 0); return {R, first, total: R + Math.max(0, n-first)}; }
+const gridMs = () => { const d = M.grid && M.grid.data[0]; if(!d) return []; const off = d.utc_offset_seconds || 0; return d.hourly.time.map(t => Date.parse(t+':00Z') - off*1000); };
+function gridAt(ms){ const t = gridMs(); let k = 0; t.forEach((x,i) => { if(x <= ms) k = i; }); return k; }
+// forecast times on the slider: always after the newest radar picture and never in the past
+function tlParts(){
+  const R = LAYERS.radar ? M.radarFrames.length : 0, from = Math.max(Date.now(), R ? M.radarFrames[R-1].time*1000 : 0);
+  const list = (HD.state==='on' ? HD.frames.map(f => f.ms) : gridMs()).filter(ms => ms > from && ms <= from + 24*3600e3);
+  return {R, list, total: R + list.length};
+}
 const clockOf = ms => new Date(ms).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
 const dayClock = ms => `${new Date(ms).toLocaleDateString('en-GB',{weekday:'short'}).toUpperCase()} ${clockOf(ms)}`;
 function tlSetup(){
-  const {R, first, total} = tlParts(), s = $('tlSlider'); if(!total) return;
+  const {R, list, total} = tlParts(), s = $('tlSlider'); if(!total) return;
   s.max = total-1;
   if(!M.tlTouched) M.tl = R ? R-1 : 0;
-  const t = M.grid ? M.grid.data[0].hourly.time : null, end = t ? `${wday(t[t.length-1].slice(0,10)).toUpperCase()} ${hhmm(t[t.length-1])}` : '–';
-  $('tlFrom').textContent = R ? dayClock(M.radarFrames[0].time*1000) : t ? hhmm(t[first]) : '–'; $('tlTo').textContent = end;
+  $('tlFrom').textContent = dayClock(R ? M.radarFrames[0].time*1000 : list[0]); $('tlTo').textContent = dayClock(list.length ? list[list.length-1] : M.radarFrames[R-1].time*1000);
   $('tlObs').textContent = R ? 'Observation' : '';
   const mk = $('tlMark'); mk.hidden = !(R && total>R); if(R && total>1) mk.style.left = `calc(9px + (100% - 18px) * ${(R-1)/(total-1)})`;
   const cut = R && total>1 ? (R-1)/(total-1)*100 : 0; $('tlObs').style.left = Math.max(15, cut/2)+'%'; $('tlFc').style.left = (cut+100)/2+'%'; $('tlFc').hidden = total<=R;
   tlGo(Math.min(M.tl, total-1), true);
 }
 function tlGo(i, force){
-  const {R, first} = tlParts(), mode = i<R ? 'radar' : 'fc', idx = mode==='radar' ? gridNow() : first + i - R, redraw = force || mode!==M.tlMode || idx!==M.fcIdx;
-  M.tl = i; M.tlMode = mode; M.fcIdx = idx; $('tlSlider').value = i; { const m = +$('tlSlider').max || 1; $('tlSlider').style.setProperty('--p', `calc(9px + (100% - 18px) * ${i/m})`); } $('layName').textContent = mode==='radar' ? 'Radar' : 'Forecast';
-  if(mode==='radar'){ showRadar(i); const f = M.radarFrames[i]; $('tlTime').textContent = `${new Date(f.time*1000).toLocaleDateString('en-GB',{weekday:'short'}).toUpperCase()} ${clockOf(f.time*1000)}`; }
-  else { Object.values(M.radarLayers).forEach(l => l.setOpacity(0)); const t = M.grid.data[0].hourly.time[idx]; $('tlTime').textContent = t ? `${wday(t.slice(0,10)).toUpperCase()} ${hhmm(t)}` : '–'; }
-  if(redraw) drawGrid();
+  const {R, list, total} = tlParts(); if(!total) return; i = Math.min(i, total-1);
+  const mode = i<R ? 'radar' : 'fc', ms = mode==='radar' ? M.radarFrames[i].time*1000 : list[i-R], idx = gridAt(mode==='radar' ? Date.now() : ms), redraw = force || mode!==M.tlMode || idx!==M.fcIdx || ms!==M.fcMs;
+  M.tl = i; M.tlMode = mode; M.fcIdx = idx; M.fcMs = ms;
+  $('tlSlider').value = i; $('tlSlider').style.setProperty('--p', `calc(9px + (100% - 18px) * ${i/Math.max(1, total-1)})`);
+  $('layName').textContent = mode==='radar' ? 'Radar' : 'Forecast'; $('tlTime').textContent = dayClock(ms);
+  if(mode==='radar') showRadar(i); else { Object.values(M.radarLayers).forEach(l => l.setOpacity(0)); hdWant(ms); }
+  if(redraw && !(mode==='radar' && !force && M.tlWas==='radar')) drawGrid();
+  M.tlWas = mode;
+}
+
+// ---------- high-resolution forecast rain: the Met Office's 2 km UK model, read straight from Open-Meteo's map files ----------
+const HD = {state:'wait', run:'', frames:[], data:new Map(), busy:new Map(), lib:null, cache:null};
+const HD_BASE = 'https://openmeteo.s3.amazonaws.com/data_spatial/ukmo_uk_deterministic_2km/', HD_NX = 1042, HD_NY = 970;
+const hdCode = mm => Math.min(255, Math.round(28*Math.log2(1 + mm*10)));         // rain squeezed into one byte per point, fine steps for light rain
+const HD_BANDS = RAIN_BANDS.map(b => [hdCode(b[1]), b[2]]);
+const isoZ = ms => new Date(ms).toISOString();
+const hdDir = ms => { const t = isoZ(ms); return `${HD_BASE}${t.slice(0,10).replace(/-/g,'/')}/${t.slice(11,13)}${t.slice(14,16)}Z/`; };
+const hdFile = (run, ms) => { const t = isoZ(ms); return `${hdDir(run)}${t.slice(0,13)}${t.slice(14,16)}.om`; };
+function hdOff(){ if(HD.state!=='on'){ HD.state = 'off'; if(M.map){ loadGrid(); tlSetup(); } } }
+async function hdLoad(){
+  if(S.loc.lat<46 || S.loc.lat>61.5 || S.loc.lon< -14 || S.loc.lon>12){ HD.state = 'wait'; HD.frames = []; return hdOff(); }   // away from the UK
+  try{
+    const j = await getJSON(HD_BASE+'latest.json'), run = Date.parse(j.reference_time);
+    if(HD.run===run && HD.state==='on'){ tlSetup(); return; }
+    const frames = j.valid_times.map(t => ({ms:Date.parse(t), url:hdFile(run, Date.parse(t))}));
+    // most hourly runs only reach 12 hours; every third hour there is a longer one, which fills in the rest
+    const want = Date.now() + 25*3600e3;
+    for(let k=0, h=Math.floor(run/108e5)*108e5; k<3 && frames[frames.length-1].ms < want; k++, h-=108e5){
+      if(h===run) continue;
+      const m = await getJSON(hdDir(h)+'meta.json').catch(() => null); if(!m || !m.valid_times) continue;
+      m.valid_times.map(t => Date.parse(t)).forEach(ms => { if(ms > frames[frames.length-1].ms && ms <= want) frames.push({ms, url:hdFile(h, ms)}); });
+    }
+    if(!HD.lib) HD.lib = await import('https://cdn.jsdelivr.net/npm/@openmeteo/file-reader@0.0.21/dist/esm/index.browser.js');
+    HD.cache = HD.cache || new HD.lib.LruBlockCache(65536, 160);
+    HD.run = run; HD.frames = frames; HD.state = 'on';
+    const keep = new Set(frames.map(f => f.url)); [...HD.data.keys()].forEach(u => { if(!keep.has(u)) HD.data.delete(u); });
+    if(!LAYERS.temp && !LAYERS.cloud && !LAYERS.wind && !LAYERS.wx) $('mapStatus').textContent = '';
+    tlSetup();
+  }catch(e){ console.warn('2 km rain', e); hdOff(); }
+}
+function hdRead(f){
+  if(HD.data.has(f.url)) return Promise.resolve(HD.data.get(f.url));
+  if(HD.busy.has(f.url)) return HD.busy.get(f.url);
+  const job = (async () => {
+    const reader = await new HD.lib.OmHttpBackend({url:f.url, eTagValidation:false}).asCachedReader(HD.cache);
+    let v = null;
+    try{
+      v = await reader.getChildByName('precipitation'); if(!v) throw new Error('no rain in file');
+      const a = await v.read({type:HD.lib.OmDataType.FloatArray, ranges:[{start:0, end:HD_NY}, {start:0, end:HD_NX}]}), out = new Uint8Array(a.length);
+      for(let i=0;i<a.length;i++) if(a[i] > .02) out[i] = hdCode(a[i]);
+      HD.data.set(f.url, out); return out;
+    }finally{ if(v) v.dispose(); reader.dispose(); }
+  })().finally(() => HD.busy.delete(f.url));
+  HD.busy.set(f.url, job); return job;
+}
+const hdFrame = ms => HD.frames.find(f => f.ms===ms);
+async function hdWant(ms){
+  if(HD.state!=='on' || !LAYERS.rain) return;
+  const f = hdFrame(ms), st = $('mapStatus'); if(!f) return;
+  if(!HD.data.has(f.url)){
+    st.textContent = 'loading rain…';
+    try{ await hdRead(f); if(M.fcMs===ms){ st.textContent = ''; M.rainLayer.redraw(); } }
+    catch(e){ console.warn('2 km rain', e); if(M.fcMs===ms && M.tlMode==='fc') st.innerHTML = '<span class="err">This hour didn’t load</span>'; return; }
+  } else st.textContent = '';
+  const n = hdFrame(ms + 3600e3); if(n && M.fcMs===ms) hdRead(n).catch(() => {});       // have the next hour ready
+}
+function drawRain(c, dpr, size){
+  const ctx = c.getContext('2d'); ctx.clearRect(0, 0, c.width, c.height);
+  if(HD.state!=='on' || !LAYERS.rain || M.tlMode!=='fc') return;
+  const f = hdFrame(M.fcMs), A = f && HD.data.get(f.url); if(!A) return;
+  const step = 1, {lons, lats} = axes(size, step), cols = lons.length, rows = lats.length, D2R = Math.PI/180, R = 6371229, s1 = Math.sin(54.9*D2R), c1 = Math.cos(54.9*D2R);
+  const off = document.createElement('canvas'); off.width = cols; off.height = rows;
+  const octx = off.getContext('2d'), img = octx.createImageData(cols, rows), px = new Uint32Array(img.data.buffer);
+  const lut = new Uint32Array(256); for(let v=0;v<256;v++) for(const [t,k] of HD_BANDS) if(v>=t) lut[v] = ((245<<24)|(k[2]<<16)|(k[1]<<8)|k[0])>>>0;
+  const sl = lons.map(l => Math.sin((l+2.5)*D2R)), cl = lons.map(l => Math.cos((l+2.5)*D2R));
+  for(let j=0;j<rows;j++){
+    const sp = Math.sin(lats[j]*D2R), cp = Math.cos(lats[j]*D2R);
+    for(let i=0;i<cols;i++){                                            // Lambert azimuthal equal-area, centred 54.9N 2.5W
+      const k = R*Math.sqrt(2/(1 + s1*sp + c1*cp*cl[i])), gx = (k*cp*sl[i] + 1158000)/2000, gy = (k*(c1*sp - s1*cp*cl[i]) + 1036000)/2000;
+      const x = Math.floor(gx), y = Math.floor(gy); if(x<0 || y<0 || x>=HD_NX-1 || y>=HD_NY-1) continue;
+      const n = y*HD_NX + x, tx = gx-x, ty = gy-y;
+      px[j*cols+i] = lut[(A[n]*(1-tx)*(1-ty) + A[n+1]*tx*(1-ty) + A[n+HD_NX]*(1-tx)*ty + A[n+HD_NX+1]*tx*ty) | 0];
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(off, 0, 0, cols, rows, 0, 0, cols*step*dpr, rows*step*dpr);
 }
 function tlStop(){ if(M.timers.tl){ clearInterval(M.timers.tl); M.timers.tl = null; } $('tlPlay').innerHTML = PLAY; $('tlPlay').setAttribute('aria-label','Play'); }
 function tlPlay(){
   if(M.timers.tl) return tlStop();
   $('tlPlay').innerHTML = PAUSE; $('tlPlay').setAttribute('aria-label','Pause'); M.tlTouched = true;
-  M.timers.tl = setInterval(() => { const n = +$('tlSlider').max + 1; if(n>1) tlGo((M.tl+1)%n); }, 650);
+  M.timers.tl = setInterval(() => { const n = +$('tlSlider').max + 1; const {R, list} = tlParts(), i = (M.tl+1)%n, f = i>=R && HD.state==='on' && LAYERS.rain ? hdFrame(list[i-R]) : null;
+    if(f && !HD.data.has(f.url) && HD.busy.has(f.url)) return;            // wait for the next hour to arrive
+    if(n>1) tlGo(i); }, 650);
 }
 
 // --- Rain Viewer radar (past ~2 h, free tier: max zoom 7) ---
@@ -1947,7 +2040,7 @@ async function loadRadar(){
     const keep = new Set(M.radarFrames.map(f=>f.path));
     Object.keys(M.radarLayers).forEach(p => { if(!keep.has(p)){ M.radarGroup.removeLayer(M.radarLayers[p]); delete M.radarLayers[p]; } });
     tlSetup();
-  }catch(e){ if(!M.radarFrames.length) toast('Radar is unavailable right now'); }
+  }catch(e){ if(!M.radarFrames.length){ toast('Radar didn’t load. Trying again…'); clearTimeout(M.timers.radar); M.timers.radar = setTimeout(() => { if(M.visible) loadRadar(); }, 15000); } }
 }
 // Rain Viewer sends one fixed colour scheme. Each colour stands for a rain strength (dBZ, from -10 up), so look it up and repaint it in our steps.
 const RV_RAIN = '6361591466635a1969665c1e6c685d246f6b5f29726e612e75706234787364397c75653e7f786744827b6949857d6a4e88806c548b826d598e856f5e928871649e93756eaa9e7978b6a97e82c2b4828ccec08796d2c48ba0d6c88faadacc93b4ded097be88ddeeff6cd1ebff51c5e8ff36bae5ff1baee2ff00a3e0ff009ad5ff0091caff0088bfff007fb4ff0077aaff0070a3ff00699cff006295ff005b8eff005588ff005180ff004e78ff004a70ff004768ffffee00ffffe000ffffd200ffffc500ffffb700ffffaa00ffff9f00ffff9500ffff8b00ffff8100ffff4400fff23600ffe62800ffd91b00ffcd0d00ffc10000ffa80000ff8f0000ff760000ff5d0000ffffaaffffff9fffffff95ffffff8bffffff81ffffff77ffffff6cffffff62ffffff58ffffff4effffffffffff';
@@ -2028,8 +2121,9 @@ async function loadRainAgree(){
 }
 
 // --- Open-Meteo forecast grid (denser, padded beyond the view) ---
+const needGrid = () => LAYERS.temp || LAYERS.cloud || LAYERS.wind || LAYERS.wx || (LAYERS.rain && HD.state==='off');
 async function loadGrid(){
-  if(!M.map) return;
+  if(!M.map || !needGrid()) return;
   const view = M.map.getBounds(), z = M.map.getZoom();
   if(M.grid && M.grid.zoom===z && M.grid.bounds.contains(view)) return;   // still covered
   const b = view.pad(0.2), size = M.map.getSize();
@@ -2044,7 +2138,7 @@ async function loadGrid(){
     let d = await getJSON(url);
     if(!Array.isArray(d)) d = [d];
     M.grid = {pts, so, w, dLat, dLon, nx, ny, data:d, zoom:z, bounds:L.latLngBounds([so, w], [n, e])};
-    if(LAYERS.rain) loadRainAgree();
+    if(LAYERS.rain && HD.state==='off') loadRainAgree();
     $('mapStatus').textContent = '';
     tlSetup();
   }catch(e){ $('mapStatus').innerHTML = /limit/i.test(e.message) ? '<span class="err">busy – retrying</span>' : '<span class="err">forecast failed</span>'; clearTimeout(M.timers.retry); M.timers.retry = setTimeout(loadGrid, 65000); }
