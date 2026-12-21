@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         web = new WebView(this);
-        web.setBackgroundColor(0xFF0B1E3D);
+        web.setBackgroundColor(0xFF000000);
         setContentView(web);
 
         WebSettings s = web.getSettings();
